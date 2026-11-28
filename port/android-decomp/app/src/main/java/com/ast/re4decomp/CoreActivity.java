@@ -1677,6 +1677,8 @@ public final class CoreActivity extends Activity implements InputManager.InputDe
     send();
     updateMouseCapture();
     if (!menuSupported) return;
+    // in an online room the touch editor does not stop the game either (26.11.2026): the others keep playing
+    if (OnlineMenu.inRoom()) return;
     if (on) {
       boolean paused = CoreBridge.pause(true, 800);
       audio.stop();

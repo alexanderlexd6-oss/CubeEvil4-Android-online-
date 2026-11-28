@@ -60,6 +60,8 @@ public final class MainActivity extends Activity implements ImportManager.Listen
       // the launcher of the core mode (project owner, 17.10.2026): title and author centred, a line,
       // Start game, then the disc import under a centred heading between lines (the controls left
       // the launcher, 27.10.2026; a swap of A/B and X/Y saved before stays in force)
+      ImageView logo = new ImageView(this); logo.setImageResource(R.drawable.logo_cubeevil);
+      body.addView(logo, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(96)));
       centered(body, getString(R.string.core_title), 28, true, 0);
       centered(body, getString(R.string.core_author), 15, false, dp(4));
       // under the name (CubeEvil4 since 18.10.2026): own discs needed, not the original's maker
@@ -116,6 +118,7 @@ public final class MainActivity extends Activity implements ImportManager.Listen
     category.setOnItemSelectedListener(selected(this::fillRooms)); rooms.setOnItemSelectedListener(selected(this::roomChanged));
     mode.setOnItemSelectedListener(selected(this::updateOpenState)); fillRooms();
     ScrollView scroll = new ScrollView(this); scroll.addView(body); setContentView(scroll);
+    if (core) { scroll.setBackgroundColor(0xFF14090A); restyle(body); }
     findViewById(android.R.id.content).setOnApplyWindowInsetsListener((v, insets) -> {
       v.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(), insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom()); return insets;
     });
@@ -126,6 +129,22 @@ public final class MainActivity extends Activity implements ImportManager.Listen
   private String versionName() {
     try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; }
     catch (android.content.pm.PackageManager.NameNotFoundException e) { return "?"; }
+  }
+  /** The look of the core launcher (26.11.2026): dark background, light text, rounded red buttons. Applied once to
+   *  the finished view tree; texts set later keep the colour. */
+  private void restyle(View v) {
+    if (v instanceof Button) {
+      Button b = (Button) v; b.setTextColor(0xFFFFFFFF); b.setAllCaps(false); b.setTextSize(16);
+      android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+      g.setColor(0xFF9A1B1C); g.setCornerRadius(dp(14)); g.setStroke(dp(1), 0xFFE8433F);
+      b.setBackground(g); b.setPadding(dp(16), dp(12), dp(16), dp(12));
+      ViewGroup.LayoutParams lp = b.getLayoutParams();
+      if (lp instanceof LinearLayout.LayoutParams) ((LinearLayout.LayoutParams) lp).setMargins(dp(4), dp(5), dp(4), dp(5));
+    } else if (v instanceof TextView) {
+      ((TextView) v).setTextColor(0xFFEFE6E6);
+    } else if (v instanceof ViewGroup) {
+      ViewGroup g = (ViewGroup) v; for (int i = 0; i < g.getChildCount(); i++) restyle(g.getChildAt(i));
+    }
   }
   /** A centred line of text (the core launcher). */
   private TextView centered(LinearLayout body, String text, int sp, boolean bold, int top) {

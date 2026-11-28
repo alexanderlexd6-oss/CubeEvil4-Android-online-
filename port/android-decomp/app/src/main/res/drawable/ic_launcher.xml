@@ -1,3 +1,4 @@
-<bitmap xmlns:android="http://schemas.android.com/apk/res/android"
-    android:src="@drawable/icon_cubeevil4"
-    android:gravity="fill" />
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item><shape android:shape="rectangle"><solid android:color="@color/launcher_background" /></shape></item>
+    <item android:drawable="@drawable/logo_cubeevil" />
+</layer-list>
