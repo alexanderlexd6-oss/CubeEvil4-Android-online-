@@ -636,7 +636,7 @@ public final class CoreActivity extends Activity implements InputManager.InputDe
       if (merchant != 0) Log.i(TAG, "cheats: merchant bits " + merchant);
       CoreBridge.setMerchantAll(merchant);
     }
-    // the chat button of an online room (26.11.2026): top right, only while the device is in a room; the game goes on
+    // the chat button of an online room (26.11.2026): top left, only while the device is in a room; the game goes on
     final Button chatButton = new Button(this);
     chatButton.setText("Chat");
     chatButton.setAllCaps(false);
@@ -644,8 +644,8 @@ public final class CoreActivity extends Activity implements InputManager.InputDe
     chatButton.setVisibility(View.GONE);
     chatButton.setOnClickListener(v -> OnlineMenu.showChat(this));
     FrameLayout.LayoutParams chatLp = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT,
-        FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.RIGHT);
-    chatLp.setMargins(0, 8, 8, 0);
+        FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.LEFT);
+    chatLp.setMargins(8, 8, 0, 0);
     root.addView(chatButton, chatLp);
     final Runnable chatTick = new Runnable() {
       @Override public void run() {

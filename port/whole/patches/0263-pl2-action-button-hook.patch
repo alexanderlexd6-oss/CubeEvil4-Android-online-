@@ -1,0 +1,14 @@
+# Port patch, hook of the second player's action button (28.11.2026, see patch 0262): right after the first player's
+# ActBtn.move() the second Leon's scenario areas and action button run (re4_actbtn2_move, end of act_btn.cpp).
+diff --git a/src/game/game.cpp b/src/game/game.cpp
+--- a/src/game/game.cpp
++++ b/src/game/game.cpp
+@@ -607,7 +607,7 @@
+     gameDiedemoCheck();
+     ProcessTickGet(5, "CamCtrl.Check()");
+     SceAtCheck();
+-    ActBtn.move();
++    ActBtn.move(); { extern void re4_actbtn2_move(); re4_actbtn2_move(); } /* PORT (patch 0263): the second player's action button */
+     if (!SpfFlagChk(pG, SPF_SCE)) {
+         ScenarioMove();
+     }

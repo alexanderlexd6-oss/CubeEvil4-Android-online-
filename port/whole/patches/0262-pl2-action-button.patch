@@ -1,0 +1,85 @@
+# Port patch, the second player has an action button of his own (28.11.2026, test report of the project owner: when player 2
+# kicks an enemy, opens a window or the wolf trap, player 1 does it; player 2 should pick things up, kick and start events).
+# The action prompts (ActBtn) were one table for the first player. Now a second table ActBtn2 exists: cActionButton::set
+# forwards to it while pPL is the second Leon (his own move, or an enemy whose nearest player he is, patch 0261); the new
+# re4_actbtn2_move (hooked in game.cpp, patch 0263) runs SceAtCheck and ActBtn2.move with pPL, Key and Joy[0] swapped to him,
+# so the action happens to him. The first player's cockpit icon flag is left alone by that second pass. Not done: actions
+# that start a scenario task (ACT_FUNC_SCE) still run later in the first player's context; the prompt text of both players
+# shares one place on the screen.
+diff --git a/src/game/act_btn.cpp b/src/game/act_btn.cpp
+--- a/src/game/act_btn.cpp
++++ b/src/game/act_btn.cpp
+@@ -44,7 +44,7 @@
+     u32 tag;
+     ACT_WORK* w;
+ 
+-    Cckpt.m_ActBttn.setDispFlag(0);
++    if (this == &ActBtn) { Cckpt.m_ActBttn.setDispFlag(0); } /* PORT (patch 0262): the second player's pass keeps the icon */
+     setActive(0);
+     if (SpfFlagChk(pG, SPF_ACTBTN) || (StaFlagChk(pG, STA_DIEDEMO)) || m_stop_flag_old) {
+         init();
+@@ -347,6 +347,8 @@
+ // arguments, flags, button kind and call type.
+ void cActionButton::set(int kind, int slot, void* func, void* arg, int flags, int btn, int type, void* d)
+ {
++    extern cActionButton ActBtn2; extern int re4_pl2_is_current(); /* PORT (patch 0262) */
++    if (this == &ActBtn && re4_pl2_is_current()) { ActBtn2.set(kind, slot, func, arg, flags, btn, type, d); return; }
+     ACT_WORK* w = pullWork();
+ 
+     if (w == 0) {
+@@ -375,3 +377,55 @@
+         break;
+     }
+ }
++
++/* PORT (patch 0262): the second player has an action button of his own (ActBtn2). Offers made while pPL is the second
++   Leon (his own move, or an enemy whose nearest player he is, patch 0261) go to ActBtn2; re4_actbtn2_move runs the
++   scenario areas and ActBtn2 once more with him as the player (pPL, Key, Joy[0]), right after the first player's. So
++   windows, doors, kicks and scenario events can be done by him and then happen to him. */
++cActionButton ActBtn2;
++#include "joy.h"
++extern cPlayer* pPL2;
++extern KEY Key2;
++extern JOY Joy2;
++
++int re4_pl2_is_current()
++{
++    static int ready = 0;
++
++    if (pPL2 == 0 || pPL != pPL2) {
++        return 0;
++    }
++    if (!ready) {
++        ActBtn2.init();
++        ready = 1;
++    }
++    return 1;
++}
++
++void re4_actbtn2_move()
++{
++    static int ready = 0;
++
++    if (pPL2 == 0 || !pPL2->isAlive()) {
++        ActBtn2.init();
++        ready = 1;
++        return;
++    }
++    if (!ready) {
++        ActBtn2.init();
++        ready = 1;
++    }
++    cPlayer* first = pPL;
++    KEY firstKey = Key;
++    JOY firstJoy = Joy[0];
++    pPL = pPL2;
++    Key = Key2;
++    Joy[0] = Joy2;
++    SceAtCheck();
++    ActBtn2.move();
++    Joy2 = Joy[0];
++    Joy[0] = firstJoy;
++    Key2 = Key;
++    Key = firstKey;
++    pPL = first;
++}
