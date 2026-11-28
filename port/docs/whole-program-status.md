@@ -20191,3 +20191,12 @@ gelöst: Kamera, Ziele der Gegner (`pTarget = pPL`), HUD, Inventar/Leben (gemein
 fügt fast keine Zeilen in bestehenden Funktionen ein (neuer Code am Dateiende, Aufrufe in vorhandenen Zeilen), weil
 `byte_views.json` und `lp64_int_casts.json` nur ±40 Zeilen Verschiebung vertragen (`game.cpp` liegt schon bei etwa 40).
 Geprüft: `whole_prepare.py` läuft durch, clang-Syntaxprüfung von em/pad/game ohne Fehler. Nicht geprüft: Linken, Laufen.
+
+### Patch 0261 und Ergänzung zu 0260 (28.11.2026, zweiter Spieler)
+
+- 0261 `enemies-nearest-player`: In `emMove` (em.cpp) ist `pPL` für die Dauer der Bewegung eines Gegners (IDs 0x10..0x3F) der
+  nähere der beiden Leons (`re4_pick_target`, Dateiende), danach wieder der erste. Ohne zweiten Leon keine Änderung. Offen:
+  `pTarget` aus der Gegner-Initialisierung bleibt der erste Spieler; Leben und Schaden sind gemeinsam (`pG`).
+- 0260 ergänzt: Waffen- und Kamera-Code liest `Joy[0]` direkt (pl_wep.cpp, pl_class.cpp, cam_*.cpp), daher konnte der zweite
+  Spieler nicht zielen. `re4_pl2_move` tauscht nun auch `Joy[0]` gegen `Joy2` (Kopie von `Joy[1]` mit eigenen trg/rel) und
+  zurück. `Joy[1]` wird nach dem Kopieren geleert (Debug-Kamera). Geprüft: `whole_prepare`, Syntaxprüfung; nicht auf dem Gerät.

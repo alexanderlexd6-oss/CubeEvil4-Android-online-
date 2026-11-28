@@ -43,7 +43,7 @@ index 60f8bae..61401ae 100644
          return;
      }
      if (pEm == pSUB && (SpfFlagChk(pG, SPF_SUBCHAR))) {
-@@ -458,3 +461,70 @@ void cDmgInfo::move()
+@@ -458,3 +461,75 @@ void cDmgInfo::move()
  }
  
  cEmMgr EmMgr;
@@ -54,6 +54,7 @@ index 60f8bae..61401ae 100644
 +   two swapped to its own (Key2, pad.cpp, from Joy[1]) and put back right after. Not done yet: the camera, the enemies'
 +   targets (pTarget = pPL), the HUD, the inventory and life (shared, pG), cutscenes. */
 +extern KEY Key2;
++extern JOY Joy2;
 +extern "C" int re4_pad2_connected(void);
 +
 +void re4_pl2_move()
@@ -106,10 +107,14 @@ index 60f8bae..61401ae 100644
 +        (!StaFlagChk(pG, STA_SUSPEND) || (pPL2->be_flag & 0x800))) {
 +        cPlayer* first = pPL;
 +        KEY firstKey = Key;
++        JOY firstJoy = Joy[0];
 +        pPL = pPL2;
 +        Key = Key2;
++        Joy[0] = Joy2;
 +        pPL2->move();
 +        Key2 = Key;
++        Joy2 = Joy[0];
++        Joy[0] = firstJoy;
 +        Key = firstKey;
 +        pPL = first;
 +    }
@@ -140,7 +145,7 @@ index cc978df..9306965 100644
      Pad_test();
      if (SpfFlagChk(pG, SPF_PL)) {
          KeyStopFlagClear();
-@@ -467,3 +467,66 @@ void Pad_test()
+@@ -467,3 +467,77 @@ void Pad_test()
  
  // The split object's .rodata is 8-aligned and 4 bytes longer (padding after the last string).
  asm(".section .rodata; .balign 8");
@@ -148,6 +153,7 @@ index cc978df..9306965 100644
 +/* PORT (patch 0260): Key2, the second player's buttons, made from Joy[1] the way Key is made from Joy[0] (same key table,
 +   the same pairs of opposite directions cancel). Without the repeat timers: rep / rep2 are the new presses. */
 +KEY Key2;
++JOY Joy2; /* the second player's JOY: the weapon / camera code reads Joy[0] directly, it is swapped in like Key */
 +
 +void re4_key2_build()
 +{
@@ -157,7 +163,15 @@ index cc978df..9306965 100644
 +    int i;
 +    JOY j2;
 +
-+    j2 = Joy[1];
++    {
++        u32 prev = Joy2.on;
++        j2 = Joy[1];
++        j2.old = prev;
++        j2.trg = (prev ^ j2.on) & j2.on;
++        j2.rel = (prev ^ j2.on) & prev;
++        j2.rep = j2.trg;
++        j2.rep2 = j2.trg;
++    }
 +    {
 +        /* The game's own code reads Joy[1] for debug tools (the debug camera in CameraMove, STOP MODE, ...): the second
 +           player's controller must only feed Key2, so Joy[1] is emptied after the copy (only err stays). */
@@ -165,7 +179,9 @@ index cc978df..9306965 100644
 +        memclr_asm(&Joy[1], sizeof(JOY));
 +        Joy[1].err = err;
 +    }
++    Joy2 = j2;
 +    if (SpfFlagChk(pG, SPF_KEY)) {
++        memclr_asm(&Joy2, sizeof(JOY));
 +        Key2.on = 0;
 +        Key2.old = 0;
 +        Key2.trg = 0;
