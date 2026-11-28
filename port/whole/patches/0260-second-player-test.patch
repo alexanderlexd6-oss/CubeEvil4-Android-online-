@@ -54,7 +54,7 @@ index 60f8bae..61401ae 100644
 +   two swapped to its own (Key2, pad.cpp, from Joy[1]) and put back right after. Not done yet: the camera, the enemies'
 +   targets (pTarget = pPL), the HUD, the inventory and life (shared, pG), cutscenes. */
 +extern KEY Key2;
-+extern JOY Joy[4];
++#include "joy.h"
 +extern JOY Joy2;
 +int re4_pl2_busy = 0; /* 1 while the second player moves: it may not offer context actions (patch 0262) */
 +extern "C" int re4_pad2_connected(void);
