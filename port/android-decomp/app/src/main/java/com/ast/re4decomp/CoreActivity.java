@@ -45,6 +45,7 @@ import android.view.ViewGroup;
 import android.view.ViewConfiguration;
 import android.view.WindowInsets;
 import android.view.WindowManager;
+import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -635,6 +636,26 @@ public final class CoreActivity extends Activity implements InputManager.InputDe
       if (merchant != 0) Log.i(TAG, "cheats: merchant bits " + merchant);
       CoreBridge.setMerchantAll(merchant);
     }
+    // the chat button of an online room (26.11.2026): top right, only while the device is in a room; the game goes on
+    final Button chatButton = new Button(this);
+    chatButton.setText("Chat");
+    chatButton.setAllCaps(false);
+    chatButton.setAlpha(0.8f);
+    chatButton.setVisibility(View.GONE);
+    chatButton.setOnClickListener(v -> OnlineMenu.showChat(this));
+    FrameLayout.LayoutParams chatLp = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT,
+        FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.RIGHT);
+    chatLp.setMargins(0, 8, 8, 0);
+    root.addView(chatButton, chatLp);
+    final Runnable chatTick = new Runnable() {
+      @Override public void run() {
+        if (isDestroyed()) return;
+        chatButton.setVisibility(OnlineMenu.inRoom() ? View.VISIBLE : View.GONE);
+        main.postDelayed(this, 1000);
+      }
+    };
+    main.post(chatTick);
+    OnlineMenu.attach(this);
     setContentView(root);
     // Android Automotive: the bars the car keeps stay off the picture (CarDisplay; nothing elsewhere)
     CarDisplay.fit(this, getWindow());
@@ -1709,6 +1730,10 @@ public final class CoreActivity extends Activity implements InputManager.InputDe
   protected void onActivityResult(int request, int result, Intent data) {
     super.onActivityResult(request, result, data);
     if (result != RESULT_OK || data == null) return;
+    if (request == OnlineMenu.REQUEST_IMAGE) {
+      OnlineMenu.sendPicked(this, data.getData());
+      return;
+    }
     try {
       if (request == REQUEST_EXPORT_ALL && data.getData() != null) {
         exportAllInto(data.getData());
@@ -4062,6 +4087,7 @@ public final class CoreActivity extends Activity implements InputManager.InputDe
   @Override
   protected void onDestroy() {
     destroyed = true;
+    OnlineMenu.detach(this);
     if (thermal != null) thermal.stop();
     if (isFinishing()) CoreLog.stop();
     main.removeCallbacksAndMessages(null);

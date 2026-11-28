@@ -3,7 +3,13 @@ package com.ast.re4decomp;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.drawable.Drawable;
+import android.net.Uri;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.InputFilter;
@@ -14,12 +20,16 @@ import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.BindException;
+import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -51,6 +61,11 @@ final class OnlineMenu {
     volatile OnlineNet.Session session;
     volatile boolean ended;
     final StringBuilder chat = new StringBuilder();
+    /** Every chat entry in order, for the chat window of the game: a text, or a picture (bytes) with its sender. */
+    final List<Object[]> items = new ArrayList<>();
+    LinearLayout gameChatList;
+    ScrollView gameChatScroll;
+    AlertDialog gameChatDialog;
     String players = "";
     // the screen and views of the window that is open now (null while none is)
     Activity act;
@@ -252,8 +267,19 @@ final class OnlineMenu {
         });
       }
 
+      @Override public void image(String from, byte[] data) {
+        UI.post(() -> {
+          r.chat.append(from).append(": [imagen]\n");
+          r.items.add(new Object[] {from + ":", data});
+          if (r.chatView != null) r.chatView.setText(r.chat);
+          chatArrived(r, from + " envi\u00f3 una imagen", new Object[] {from + ":", data});
+        });
+      }
+
       @Override public void message(String line) {
         UI.post(() -> {
+          r.items.add(new Object[] {line, null});
+          chatArrived(r, line, r.items.get(r.items.size() - 1));
           r.chat.append(line).append('\n');
           if (r.chatView != null) {
             r.chatView.setText(r.chat);
@@ -432,5 +458,164 @@ final class OnlineMenu {
   private static void connect(Activity a, String host, int port) {
     final String player = playerName(a);
     openLobby(a, host + ":" + port, l -> OnlineNet.Client.join(host, port, player, l));
+  }
+
+  // ---------------------------------------------------------------------------------------------- chat in the game
+
+  static final int REQUEST_IMAGE = 4711;
+  /** The screen of the running game (CoreActivity), where messages appear as a short note and the chat window opens. */
+  private static volatile Activity gameAct;
+
+  static void attach(Activity a) { gameAct = a; }
+
+  static void detach(Activity a) {
+    if (gameAct == a) {
+      Room r = room;
+      if (r != null && r.gameChatDialog != null) { r.gameChatDialog.dismiss(); r.gameChatDialog = null; }
+      gameAct = null;
+    }
+  }
+
+  /** A new entry: into the open chat window, else a short note over the game. */
+  private static void chatArrived(Room r, String note, Object[] item) {
+    if (r.gameChatDialog != null && r.gameChatList != null) {
+      addItem(r.gameChatList.getContext(), r.gameChatList, item);
+      r.gameChatScroll.post(() -> { if (r.gameChatScroll != null) r.gameChatScroll.fullScroll(View.FOCUS_DOWN); });
+      return;
+    }
+    Activity g = gameAct;
+    if (g != null && !g.isFinishing() && !g.isDestroyed()) Toast.makeText(g, note, Toast.LENGTH_SHORT).show();
+  }
+
+  private static void addItem(Context c, LinearLayout list, Object[] item) {
+    TextView t = new TextView(c);
+    t.setText((String) item[0]);
+    t.setTextSize(14);
+    list.addView(t);
+    if (item[1] != null) {
+      View v = pictureView(c, (byte[]) item[1]);
+      if (v != null) list.addView(v);
+    }
+  }
+
+  /** A picture as a view; a GIF (or animated WebP) moves on Android 9 and later. Null when it cannot be read. */
+  private static View pictureView(Context c, byte[] data) {
+    ImageView v = new ImageView(c);
+    v.setAdjustViewBounds(true);
+    v.setMaxHeight(dp(c, 160));
+    v.setMaxWidth(dp(c, 240));
+    try {
+      if (Build.VERSION.SDK_INT >= 28) {
+        Drawable d = Anim.decode(data);
+        v.setImageDrawable(d);
+        Anim.start(d);
+      } else {
+        Bitmap b = BitmapFactory.decodeByteArray(data, 0, data.length);
+        if (b == null) return null;
+        v.setImageBitmap(b);
+      }
+    } catch (Exception | LinkageError e) {
+      return null;
+    }
+    return v;
+  }
+
+  /** The Android 9+ part (animated pictures) in a class of its own, so older versions never load it. */
+  private static final class Anim {
+    static Drawable decode(byte[] data) throws IOException {
+      return android.graphics.ImageDecoder.decodeDrawable(android.graphics.ImageDecoder.createSource(ByteBuffer.wrap(data)));
+    }
+    static void start(Drawable d) {
+      if (d instanceof android.graphics.drawable.AnimatedImageDrawable) ((android.graphics.drawable.AnimatedImageDrawable) d).start();
+    }
+  }
+
+  /** The chat window of the running game: messages, pictures, a line to write and "Imagen / GIF". The game goes on. */
+  static void showChat(Activity a) {
+    final Room r = room;
+    if (r == null || r.ended || r.session == null) {
+      Toast.makeText(a, "No est\u00e1s en una sala", Toast.LENGTH_SHORT).show();
+      return;
+    }
+    if (r.gameChatDialog != null) r.gameChatDialog.dismiss();
+    LinearLayout box = new LinearLayout(a);
+    box.setOrientation(LinearLayout.VERTICAL);
+    int pad = dp(a, 12);
+    box.setPadding(pad, pad, pad, 0);
+    final LinearLayout list = new LinearLayout(a);
+    list.setOrientation(LinearLayout.VERTICAL);
+    final ScrollView scroll = new ScrollView(a);
+    scroll.addView(list);
+    box.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(a, 220)));
+    for (Object[] it : new ArrayList<>(r.items)) addItem(a, list, it);
+    scroll.post(() -> scroll.fullScroll(View.FOCUS_DOWN));
+
+    final EditText input = new EditText(a);
+    input.setHint("Escribe un mensaje");
+    input.setSingleLine(true);
+    input.setImeOptions(EditorInfo.IME_ACTION_SEND);
+    input.setFilters(new InputFilter[] {new InputFilter.LengthFilter(200)});
+    box.addView(input);
+    final Runnable send = () -> {
+      String t = input.getText().toString().trim();
+      if (!t.isEmpty() && r.session != null) r.session.say(t);
+      input.setText("");
+    };
+    input.setOnEditorActionListener((v, id, e) -> { send.run(); return true; });
+    LinearLayout row = new LinearLayout(a);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    Button pic = new Button(a);
+    pic.setText("Imagen / GIF");
+    pic.setOnClickListener(v -> {
+      Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+      i.setType("image/*");
+      i.addCategory(Intent.CATEGORY_OPENABLE);
+      try {
+        a.startActivityForResult(i, REQUEST_IMAGE);
+      } catch (android.content.ActivityNotFoundException e) {
+        Toast.makeText(a, "No hay selector de archivos", Toast.LENGTH_LONG).show();
+      }
+    });
+    Button go = new Button(a);
+    go.setText("Enviar");
+    go.setOnClickListener(v -> send.run());
+    row.addView(pic, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+    row.addView(go, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+    box.addView(row);
+
+    AlertDialog d = new AlertDialog.Builder(a).setTitle("Chat").setView(box)
+        .setNegativeButton("Cerrar", null).create();
+    d.setOnDismissListener(x -> { if (r.gameChatDialog == d) { r.gameChatDialog = null; r.gameChatList = null; r.gameChatScroll = null; } });
+    r.gameChatList = list;
+    r.gameChatScroll = scroll;
+    r.gameChatDialog = d;
+    Immersive.show(d);
+  }
+
+  /** The picture the player chose (REQUEST_IMAGE): read off the main thread, checked for size, sent to the room. */
+  static void sendPicked(Activity a, Uri uri) {
+    final Room r = room;
+    if (r == null || r.ended || r.session == null || uri == null) return;
+    Thread t = new Thread(() -> {
+      try (InputStream in = a.getContentResolver().openInputStream(uri)) {
+        if (in == null) throw new IOException("sin datos");
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = in.read(buf)) > 0) {
+          out.write(buf, 0, n);
+          if (out.size() > OnlineNet.MAX_IMAGE) {
+            UI.post(() -> Toast.makeText(a, "La imagen es demasiado grande (m\u00e1x. 250 KB)", Toast.LENGTH_LONG).show());
+            return;
+          }
+        }
+        OnlineNet.Session s = r.session;
+        if (s != null && out.size() > 0) s.sayImage(out.toByteArray());
+      } catch (IOException | SecurityException e) {
+        UI.post(() -> Toast.makeText(a, "No se pudo leer la imagen", Toast.LENGTH_LONG).show());
+      }
+    }, "online-image");
+    t.setDaemon(true);
+    t.start();
   }
 }

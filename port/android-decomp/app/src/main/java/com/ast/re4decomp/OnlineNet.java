@@ -25,8 +25,9 @@ import java.util.concurrent.Executors;
  * only connects the players; the game's own state is not sent.
  *
  * Protocol (one UTF-8 line each; the fields of a line are split by a tab):
- *   client -> server: HELLO name | SAY text | BYE
- *   server -> client: WELCOME serverName assignedName | FULL | PLAYERS name1 name2 ... | MSG text
+ *   client -> server: HELLO name | SAY text | IMG hex | BYE
+ *   server -> client: WELCOME serverName assignedName | FULL | PLAYERS name1 name2 ... | MSG text | IMG from hex
+ *   (IMG: a picture of at most MAX_IMAGE bytes written as hex text, for GIFs and other images in the chat)
  *   search (UDP, to the port of the lobby): "CE4?" -> "CE4!" serverName tcpPort players
  * Every call that waits for the network (join, search) must run off the main thread; say() and close() may be called
  * from any thread (their writes happen on a thread of their own).
@@ -35,11 +36,34 @@ final class OnlineNet {
   static final String FIND = "CE4?", FOUND = "CE4!";
   static final int MAX_PLAYERS = 4, NAME_MAX = 16;
   private static final int CONNECT_MS = 4000;
+  /** The largest picture (bytes) that goes through the chat. It travels as one line of hex text. */
+  static final int MAX_IMAGE = 250 * 1024;
+
+  static String toHex(byte[] b) {
+    final char[] d = "0123456789abcdef".toCharArray();
+    char[] out = new char[b.length * 2];
+    for (int i = 0; i < b.length; i++) { out[2 * i] = d[(b[i] >> 4) & 15]; out[2 * i + 1] = d[b[i] & 15]; }
+    return new String(out);
+  }
+
+  /** The bytes of a hex text, or null when it is not valid or larger than MAX_IMAGE. */
+  static byte[] fromHex(String t) {
+    if (t == null || t.isEmpty() || (t.length() & 1) != 0 || t.length() / 2 > MAX_IMAGE) return null;
+    byte[] b = new byte[t.length() / 2];
+    for (int i = 0; i < b.length; i++) {
+      int hi = Character.digit(t.charAt(2 * i), 16), lo = Character.digit(t.charAt(2 * i + 1), 16);
+      if (hi < 0 || lo < 0) return null;
+      b[i] = (byte) (hi * 16 + lo);
+    }
+    return b;
+  }
 
   /** Called from network threads: post to the main thread before touching views. */
   interface Listener {
     void players(List<String> names);
     void message(String line);
+    /** A picture (GIF, PNG, JPEG...) from a player, already checked for size. */
+    default void image(String from, byte[] data) {}
     /** The lobby ended (the server closed it, the connection broke, or it was full). */
     void closed(String why);
     /** The host started the game: everybody opens it now. */
@@ -49,6 +73,8 @@ final class OnlineNet {
   /** What both sides offer to the screen. */
   interface Session {
     void say(String text);
+    /** Sends a picture to everybody; ignored when it is larger than MAX_IMAGE. */
+    default void sayImage(byte[] data) {}
     /** The host starts the game for everybody (does nothing for a guest). */
     void start();
     void close();
@@ -247,6 +273,9 @@ final class OnlineNet {
           if (line.startsWith("SAY\t")) {
             String text = cleanText(line.substring(4));
             if (!text.isEmpty()) announce(assigned + ": " + text);
+          } else if (line.startsWith("IMG\t")) {
+            byte[] pic = fromHex(line.substring(4));
+            if (pic != null) announceImage(assigned, pic);
           } else if (line.equals("BYE")) {
             break;
           }
@@ -266,6 +295,16 @@ final class OnlineNet {
     private void announce(String text) {
       for (Peer p : peers) if (p.name != null) p.send("MSG\t" + text);
       listener.message(text);
+    }
+
+    private void announceImage(String from, byte[] pic) {
+      String line = "IMG\t" + from + "\t" + toHex(pic);
+      for (Peer p : peers) if (p.name != null) p.send(line);
+      listener.image(from, pic);
+    }
+
+    @Override public void sayImage(byte[] data) {
+      if (open && data != null && data.length > 0 && data.length <= MAX_IMAGE) announceImage(hostPlayer, data);
     }
 
     private void sendPlayers() {
@@ -355,6 +394,10 @@ final class OnlineNet {
             listener.players(n);
           } else if (line.startsWith("MSG\t")) {
             listener.message(line.substring(4));
+          } else if (line.startsWith("IMG\t")) {
+            String[] f = line.split("\t", 3);
+            byte[] pic = f.length == 3 ? fromHex(f[2]) : null;
+            if (pic != null) listener.image(f[1], pic);
           } else if (line.equals("START")) {
             listener.started();
           }
@@ -375,6 +418,16 @@ final class OnlineNet {
       if (!open || t.isEmpty()) return;
       try {
         writes.execute(() -> out.println("SAY\t" + t));
+      } catch (RuntimeException ignored) {
+        // closed meanwhile
+      }
+    }
+
+    @Override public void sayImage(byte[] data) {
+      if (!open || data == null || data.length == 0 || data.length > MAX_IMAGE) return;
+      final String line = "IMG\t" + toHex(data);
+      try {
+        writes.execute(() -> out.println(line));
       } catch (RuntimeException ignored) {
         // closed meanwhile
       }
