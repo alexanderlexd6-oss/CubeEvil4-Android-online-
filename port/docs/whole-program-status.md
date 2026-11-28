@@ -20200,3 +20200,8 @@ Geprüft: `whole_prepare.py` läuft durch, clang-Syntaxprüfung von em/pad/game 
 - 0260 ergänzt: Waffen- und Kamera-Code liest `Joy[0]` direkt (pl_wep.cpp, pl_class.cpp, cam_*.cpp), daher konnte der zweite
   Spieler nicht zielen. `re4_pl2_move` tauscht nun auch `Joy[0]` gegen `Joy2` (Kopie von `Joy[1]` mit eigenen trg/rel) und
   zurück. `Joy[1]` wird nach dem Kopieren geleert (Debug-Kamera). Geprüft: `whole_prepare`, Syntaxprüfung; nicht auf dem Gerät.
+
+- 0262 `pl2-no-context-actions` (28.11.2026): solange der zweite Leon sich bewegt (`re4_pl2_busy`, em.cpp), bietet
+  `cActionButton::set` (act_btn.cpp) keine Aktionen an. Grund: Aktionsfelder (Fenster, Türen, Leitern, Gegenstände) sind ein
+  gemeinsames System für den ersten Spieler; drückte Spieler 2 am Fenster, sprang Spieler 1. Spieler 2 kann gehen, zielen und
+  schießen, aber noch keine Kontextaktionen nutzen. Außerdem in 0260: `extern JOY Joy[4];` in em.cpp (Buildfehler im CI).

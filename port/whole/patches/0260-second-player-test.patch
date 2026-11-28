@@ -43,7 +43,7 @@ index 60f8bae..61401ae 100644
          return;
      }
      if (pEm == pSUB && (SpfFlagChk(pG, SPF_SUBCHAR))) {
-@@ -458,3 +461,76 @@ void cDmgInfo::move()
+@@ -458,3 +461,79 @@ void cDmgInfo::move()
  }
  
  cEmMgr EmMgr;
@@ -56,6 +56,7 @@ index 60f8bae..61401ae 100644
 +extern KEY Key2;
 +extern JOY Joy[4];
 +extern JOY Joy2;
++int re4_pl2_busy = 0; /* 1 while the second player moves: it may not offer context actions (patch 0262) */
 +extern "C" int re4_pad2_connected(void);
 +
 +void re4_pl2_move()
@@ -112,7 +113,9 @@ index 60f8bae..61401ae 100644
 +        pPL = pPL2;
 +        Key = Key2;
 +        Joy[0] = Joy2;
++        re4_pl2_busy = 1;
 +        pPL2->move();
++        re4_pl2_busy = 0;
 +        Key2 = Key;
 +        Joy2 = Joy[0];
 +        Joy[0] = firstJoy;
