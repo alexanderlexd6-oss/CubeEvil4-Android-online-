@@ -1,0 +1,34 @@
+# Patch 0266: the guest's own life bar and a state resync for the online parallel mode (29.11.2026).
+# game.cpp: the cockpit (life bar) runs with the guest's own life on the guest's device (re4_hudlife, patch 0260).
+# rnd.cpp: read/write access to the random generator, so the host's state can be copied (re4_resync, patch 0260).
+
+diff --git a/src/game/rnd.cpp b/src/game/rnd.cpp
+--- a/src/game/rnd.cpp
++++ b/src/game/rnd.cpp
+@@ -78,3 +78,14 @@
+     f = f * 2.0f - 2.0f - 1.0f;
+     return f;
+ }
++
++// PORT (patch 0266): the online resync copies the generator's state (patch 0260, re4_resync)
++u16 re4_rnd_get()
++{
++    return Random;
++}
++
++void re4_rnd_set(u16 v)
++{
++    Random = v;
++}
+diff --git a/src/game/game.cpp b/src/game/game.cpp
+--- a/src/game/game.cpp
++++ b/src/game/game.cpp
+@@ -734,7 +734,7 @@
+         }
+     }
+     LightAreaUpdate();
+-    Cckpt.move();
++    { extern void re4_hudlife(int); re4_hudlife(1); Cckpt.move(); re4_hudlife(0); } /* PORT (patch 0266): the guest's own life bar */
+     extern void re4_health_bars_call(); /* port (patch 0238): runtime/health_bars.cpp, enemy health bars */
+     re4_health_bars_call();
+     if (!FlagChkSign(pG->Debug_flg, DBG_TEST_MODE)) {

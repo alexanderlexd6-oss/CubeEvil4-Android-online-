@@ -423,6 +423,9 @@ u32 remoteFrame[kRing];
 bool remoteHave[kRing];
 int state;      // 0 off, 1 running, 2 failed (the peer was too late), 3 a desync was seen
 u32 hashLocal[8], hashLocalN[8];
+const int kSlots = 16;
+u32 stVal[kSlots], stFrame[kSlots];
+bool stHave[kSlots];
 }  // namespace net
 
 extern "C" void re4_net_enable(int role, int delay)
@@ -480,12 +483,24 @@ extern "C" void re4_net_push(int type, unsigned frame, const Re4CorePad* pad, un
         net::remoteFrame[i] = frame;
         net::remoteHave[i] = true;
         net::cvIn.notify_all();
+    } else if (type == 2 && pad) {  // a piece of the host's state for the resync (slot in pad->buttons)
+        const int slot = pad->buttons;
+        if (slot >= 0 && slot < net::kSlots) {
+            net::stVal[slot] = hash;
+            net::stFrame[slot] = frame;
+            net::stHave[slot] = true;
+            net::cvIn.notify_all();
+        }
     } else if (type == net::kItemHash) {
         const int i = (frame / 30) % 8;
         if (net::hashLocalN[i] == frame) {
             if (net::hashLocal[i] != hash && net::state != 3) {
                 net::state = 3;
                 re4_log("net: DESYNC at check %u (own %08x, peer %08x)", frame, net::hashLocal[i], hash);
+            }
+            if (net::hashLocal[i] == hash && net::state == 3) {
+                net::state = 1;
+                re4_log("net: in sync again");
             }
             net::hashLocalN[i] = 0;
         } else {
@@ -514,6 +529,43 @@ extern "C" int re4_net_poll(int* type, unsigned* frame, Re4CorePad* pad, unsigne
     return 1;
 }
 
+// host, from the game (patch 0260, re4_resync): `count` values of the state at game frame n, to the guest
+extern "C" void re4_net_state_send(unsigned n, const unsigned* v, int count)
+{
+    std::lock_guard<std::mutex> l(net::lock);
+    if (!net::on) {
+        return;
+    }
+    for (int i = 0; i < count; i++) {
+        Re4CorePad p{};
+        p.buttons = (u16) i;
+        net::out.push_back({2, n, p, v[i]});
+    }
+    net::cvOut.notify_all();
+}
+
+// guest, from the game: waits (up to ms) for the host's state of game frame n; 1 = v[0..count) filled
+extern "C" int re4_net_state_wait(unsigned n, unsigned* v, int count, int ms)
+{
+    std::unique_lock<std::mutex> l(net::lock);
+    auto all = [&] {
+        for (int i = 0; i < count; i++) {
+            if (!net::stHave[i] || net::stFrame[i] != n) {
+                return false;
+            }
+        }
+        return true;
+    };
+    if (!net::cvIn.wait_for(l, std::chrono::milliseconds(ms), [&] { return !net::on || all(); }) || !net::on) {
+        return 0;
+    }
+    for (int i = 0; i < count; i++) {
+        v[i] = net::stVal[i];
+        net::stHave[i] = false;
+    }
+    return 1;
+}
+
 // from the game (patch 0260, re4_pl2_move): a hash of the state every 30 game frames, compared with the peer's
 extern "C" void re4_net_check(unsigned n, unsigned hash)
 {
@@ -526,6 +578,10 @@ extern "C" void re4_net_check(unsigned n, unsigned hash)
         if (net::hashLocal[i] != hash && net::state != 3) {
             net::state = 3;
             re4_log("net: DESYNC at check %u (own %08x, peer %08x)", n, hash, net::hashLocal[i]);
+        }
+        if (net::hashLocal[i] == hash && net::state == 3) {
+            net::state = 1;
+            re4_log("net: in sync again");
         }
         net::hashLocalN[i] = 0;
     } else {

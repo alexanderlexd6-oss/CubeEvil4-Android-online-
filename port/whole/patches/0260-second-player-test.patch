@@ -43,7 +43,7 @@ index 60f8bae..61401ae 100644
          return;
      }
      if (pEm == pSUB && (SpfFlagChk(pG, SPF_SUBCHAR))) {
-@@ -458,3 +461,182 @@ void cDmgInfo::move()
+@@ -458,3 +461,233 @@ void cDmgInfo::move()
  }
  
  cEmMgr EmMgr;
@@ -116,9 +116,57 @@ index 60f8bae..61401ae 100644
 +extern void re4_cam2_enter();  /* patch 0265: the second player's own camera */
 +extern void re4_cam2_leave();
 +extern "C" void re4_hud_set(int life1, int max1, int life2, int max2); /* the app's name/life panel */
-+static int re4_life2 = -1, re4_life2max = 1200;           /* the second player's own life (pG->pl_life is player 1's) */
++int re4_life2 = -1, re4_life2max = 1200;           /* the second player's own life (pG->pl_life is player 1's) */
++extern "C" int re4_net_role(void);
++extern "C" void re4_net_state_send(unsigned n, const unsigned* v, int count);
++extern "C" int re4_net_state_wait(unsigned n, unsigned* v, int count, int ms);
++extern u16 re4_rnd_get();       /* patch 0266 */
++extern void re4_rnd_set(u16 v);
++static inline float re4_unbits(unsigned u) { float f; __builtin_memcpy(&f, &u, 4); return f; }
 +extern "C" void re4_net_check(unsigned n, unsigned hash); /* online: compare the game state with the peer's every 30 frames */
 +static inline unsigned re4_bits(float f) { unsigned u; __builtin_memcpy(&u, &f, 4); return u; }
++
++/* Online parallel mode, every 150 checks: the host's state of both players and of the random generator is copied to the guest
++   (both are at the same game frame here), so a drift of the two games is corrected again. */
++static void re4_resync(unsigned n)
++{
++    const int role = re4_net_role();
++    unsigned v[11];
++    if (role == 0) {
++        v[0] = re4_rnd_get();
++        v[1] = (unsigned) (s16) pG->pl_life;
++        v[2] = (unsigned) re4_life2;
++        v[3] = re4_bits(pPL->pos.x); v[4] = re4_bits(pPL->pos.y); v[5] = re4_bits(pPL->pos.z); v[6] = re4_bits(pPL->ang.y);
++        v[7] = re4_bits(pPL2->pos.x); v[8] = re4_bits(pPL2->pos.y); v[9] = re4_bits(pPL2->pos.z); v[10] = re4_bits(pPL2->ang.y);
++        re4_net_state_send(n, v, 11);
++    } else if (role == 1 && re4_net_state_wait(n, v, 11, 8000)) {
++        re4_rnd_set((u16) v[0]);
++        pG->pl_life = (u16) v[1];
++        re4_life2 = (int) (s16) v[2];
++        pPL->pos.x = re4_unbits(v[3]); pPL->pos.y = re4_unbits(v[4]); pPL->pos.z = re4_unbits(v[5]); pPL->ang.y = re4_unbits(v[6]);
++        pPL2->pos.x = re4_unbits(v[7]); pPL2->pos.y = re4_unbits(v[8]); pPL2->pos.z = re4_unbits(v[9]); pPL2->ang.y = re4_unbits(v[10]);
++    }
++}
++
++/* the cockpit (life bar) shows the guest's own life on the guest's device (patch 0266) */
++void re4_hudlife(int enter)
++{
++    static int in = 0;
++    static u16 keepLife, keepMax;
++    if (enter) {
++        if (re4_net_role() == 1 && re4_life2 >= 0) {
++            keepLife = pG->pl_life;
++            keepMax = pG->pl_life_max;
++            pG->pl_life = (u16) re4_life2;
++            pG->pl_life_max = (u16) re4_life2max;
++            in = 1;
++        }
++    } else if (in) {
++        pG->pl_life = keepLife;
++        pG->pl_life_max = keepMax;
++        in = 0;
++    }
++}
 +
 +void re4_pl2_move()
 +{
@@ -184,6 +232,9 @@ index 60f8bae..61401ae 100644
 +            h = h * 31u + re4_bits(pPL2->pos.z);
 +            h = h * 31u + (unsigned) pG->pl_life * 7u + (unsigned) re4_life2;
 +            re4_net_check(checks, h);
++            if ((checks % 150) == 0) {
++                re4_resync(checks);
++            }
 +        }
 +    }
 +    if (!SpfFlagChk(pG, SPF_PL) && (pPL2->be_flag & 0x20) &&

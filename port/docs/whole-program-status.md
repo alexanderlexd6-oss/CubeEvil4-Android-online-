@@ -20228,3 +20228,11 @@ device (online lockstep role 1, `re4_net_role`) draws with the second camera: `r
 SPF_CAMERA; a changed `pCamData` (another room) re-seeds the second camera. Limits: things the game culls in its move by
 the first camera's view (far from player 1) may not be drawn for player 2; the quake is not shown on the second camera.
 Untested on devices.
+
+### Patch 0266: guest life bar and resync (29.11.2026)
+`game.cpp`: the cockpit (`Cckpt.move()`) runs with the second player's own life on the guest's device (`re4_hudlife`, patch
+0260), so each phone's life bar shows its own character. `rnd.cpp`: `re4_rnd_get/set`. Patch 0260 `re4_resync`: every 150
+checks (about 5 s) the host sends the random generator, both lives and both players' position/angle (items of type 2,
+`re4_net_state_send/wait` in pad.cpp); the guest waits for them at the same game frame and applies them. A desync seen by
+the hash check shows a toast; when the hashes match again the state goes back to 1 ("resynchronised"). Enemies are not copied
+(only the generator and the players), untested on devices.
