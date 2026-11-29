@@ -34,6 +34,16 @@ public final class CoreBridge {
    */
   public static native void pad2(boolean connected, int buttons, int stickX, int stickY, int substickX,
                                  int substickY, int triggerL, int triggerR);
+  /** Online lockstep: role 0 host, 1 guest; call before start(). */
+  public static native void netEnable(int role, int delay);
+  /** An item of the peer: type 0 input (pad values), type 1 state hash. */
+  public static native void netPush(int type, int frame, int buttons, int sx, int sy, int cx, int cy, int l, int r, int hash);
+  /** Next item of this device for the peer {type, frame, buttons, sx, sy, cx, cy, l, r, hash}, null after waitMs. */
+  public static native int[] netPoll(int waitMs);
+  /** The second player's character: pl_type 0 Leon, 1 Ashley, 2 Ada, 3, 4 Krauser, 5; -1 like player 1. */
+  public static native void setPlayer2Character(int type);
+  /** 0 off, 1 running, 2 peer too late, 3 desync. */
+  public static native int netState();
   /**
    * The game's rumble motor: bits 0-3 = on in the last four game frames
    * (bit 0 the newest), bits 8-31 = game frames so far; 0 without the core.

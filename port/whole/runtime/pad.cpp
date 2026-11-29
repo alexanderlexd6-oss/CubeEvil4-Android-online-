@@ -34,6 +34,8 @@
 
 #include <atomic>
 #include <chrono>
+#include <deque>
+#include <condition_variable>
 #include <mutex>
 #include <stdlib.h>
 #include <string.h>
@@ -389,10 +391,209 @@ void re4_pad_live2(const Re4CorePad* pad)
 
 // 1 while the app sends a controller on channel 1: the second player test (patch 0260, game/em.cpp re4_pl2_move) makes a
 // second Leon then and removes it when the controller goes.
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Online play by input exchange ("lockstep", 28.11.2026, the project owner's wish: both devices run the game, only the
+// controllers travel). The game is deterministic (fixed random seed, fixed time step, synchronous file reads), so two
+// devices that get the same inputs on the same frames show the same game. Channel 0 is always this device's own
+// controller (the app's re4_pad_live); once per frame PADRead sends it to the peer, tagged with the frame it counts
+// from (now + delay), and takes the peer's input for this frame (waiting for it when it is late). Then the player 1
+// slot (channel 0) holds the HOST's input and channel 1 the GUEST's on both devices, so both run the same game with
+// the second Leon (patches 0260..0264) as the guest. Items also carry a hash of the game state every 30 frames
+// (re4_net_check): a difference is a desync and is logged.
+namespace net {
+const int kRing = 16;
+const int kItemInput = 0, kItemHash = 1;
+struct Item {
+    int type;
+    u32 frame;
+    Re4CorePad pad;
+    u32 hash;
+};
+std::mutex lock;
+std::condition_variable cvIn, cvOut;
+std::deque<Item> out;
+bool on;
+int role;       // 0 host, 1 guest
+u32 delay = 3;
+u32 frame;      // PADRead calls since the exchange began
+Re4CorePad own[kRing];
+Re4CorePad remote[kRing];
+u32 remoteFrame[kRing];
+bool remoteHave[kRing];
+int state;      // 0 off, 1 running, 2 failed (the peer was too late), 3 a desync was seen
+u32 hashLocal[8], hashLocalN[8];
+}  // namespace net
+
+extern "C" void re4_net_enable(int role, int delay)
+{
+    std::lock_guard<std::mutex> l(net::lock);
+    net::on = true;
+    net::role = role ? 1 : 0;
+    net::delay = delay < 1 ? 1 : (delay > 8 ? 8 : (u32) delay);
+    net::frame = 0;
+    net::out.clear();
+    memset(net::own, 0, sizeof(net::own));
+    memset(net::remote, 0, sizeof(net::remote));
+    memset(net::remoteHave, 0, sizeof(net::remoteHave));
+    memset(net::hashLocalN, 0, sizeof(net::hashLocalN));
+    net::state = 1;
+    re4_log("net: lockstep on, %s, input delay %u frames", net::role ? "guest" : "host", net::delay);
+}
+
+static int g_pl2Char = -1;
+extern "C" void re4_pl2_set_char(int t) { g_pl2Char = t; }
+extern "C" int re4_pl2_char(void) { return g_pl2Char; }
+
+extern "C" void re4_net_disable(void)
+{
+    std::lock_guard<std::mutex> l(net::lock);
+    net::on = false;
+    net::state = 0;
+    net::cvIn.notify_all();
+}
+
+extern "C" int re4_net_active(void)
+{
+    return net::on ? 1 : 0;
+}
+
+extern "C" int re4_net_state(void)
+{
+    return net::state;
+}
+
+// from the app's network thread: an item of the peer
+extern "C" void re4_net_push(int type, unsigned frame, const Re4CorePad* pad, unsigned hash)
+{
+    std::lock_guard<std::mutex> l(net::lock);
+    if (!net::on) {
+        return;
+    }
+    if (type == net::kItemInput && pad) {
+        const int i = frame % net::kRing;
+        net::remote[i] = *pad;
+        net::remoteFrame[i] = frame;
+        net::remoteHave[i] = true;
+        net::cvIn.notify_all();
+    } else if (type == net::kItemHash) {
+        const int i = (frame / 30) % 8;
+        if (net::hashLocalN[i] == frame) {
+            if (net::hashLocal[i] != hash && net::state != 3) {
+                net::state = 3;
+                re4_log("net: DESYNC at check %u (own %08x, peer %08x)", frame, net::hashLocal[i], hash);
+            }
+            net::hashLocalN[i] = 0;
+        } else {
+            net::hashLocal[i] = hash;       // the peer was first: wait for ours
+            net::hashLocalN[i] = frame | 0x80000000u;
+        }
+    }
+}
+
+// from the app's sender thread: the next item for the peer (1), or nothing after waitMs (0)
+extern "C" int re4_net_poll(int* type, unsigned* frame, Re4CorePad* pad, unsigned* hash, int waitMs)
+{
+    std::unique_lock<std::mutex> l(net::lock);
+    if (net::out.empty()) {
+        net::cvOut.wait_for(l, std::chrono::milliseconds(waitMs));
+    }
+    if (net::out.empty()) {
+        return 0;
+    }
+    const net::Item it = net::out.front();
+    net::out.pop_front();
+    *type = it.type;
+    *frame = it.frame;
+    *pad = it.pad;
+    *hash = it.hash;
+    return 1;
+}
+
+// from the game (patch 0260, re4_pl2_move): a hash of the state every 30 game frames, compared with the peer's
+extern "C" void re4_net_check(unsigned n, unsigned hash)
+{
+    std::lock_guard<std::mutex> l(net::lock);
+    if (!net::on) {
+        return;
+    }
+    const int i = (n / 30) % 8;
+    if (net::hashLocalN[i] == (n | 0x80000000u)) {
+        if (net::hashLocal[i] != hash && net::state != 3) {
+            net::state = 3;
+            re4_log("net: DESYNC at check %u (own %08x, peer %08x)", n, hash, net::hashLocal[i]);
+        }
+        net::hashLocalN[i] = 0;
+    } else {
+        net::hashLocal[i] = hash;
+        net::hashLocalN[i] = n;
+    }
+    net::out.push_back({net::kItemHash, n, Re4CorePad{}, hash});
+    net::cvOut.notify_all();
+}
+
+static void padFrom(const Re4CorePad& c, PADStatus& s)
+{
+    s.err = 0;
+    s.button = c.buttons;
+    s.stickX = c.stickX;
+    s.stickY = c.stickY;
+    s.substickX = c.substickX;
+    s.substickY = c.substickY;
+    s.triggerLeft = c.triggerL;
+    s.triggerRight = c.triggerR;
+    s.analogA = (c.buttons & 0x0100) ? 0xFF : 0;
+    s.analogB = (c.buttons & 0x0200) ? 0xFF : 0;
+}
+
+// the exchange of one frame (PADRead, game thread): channel 0 is this device's input now, afterwards channel 0 the
+// host's and channel 1 the guest's, the same on both devices
+static void netGate(PADStatus* status)
+{
+    std::unique_lock<std::mutex> l(net::lock);
+    const u32 f = net::frame++;
+    const u32 D = net::delay;
+    Re4CorePad now;
+    now.buttons = status[0].button;
+    now.stickX = status[0].stickX;
+    now.stickY = status[0].stickY;
+    now.substickX = status[0].substickX;
+    now.substickY = status[0].substickY;
+    now.triggerL = status[0].triggerLeft;
+    now.triggerR = status[0].triggerRight;
+    Re4CorePad mine{}, theirs{};
+    if (f >= D) {
+        mine = net::own[f % net::kRing];
+    }
+    net::own[(f + D) % net::kRing] = now;
+    net::out.push_back({net::kItemInput, f + D, now, 0});
+    net::cvOut.notify_all();
+    if (f >= D) {
+        const int i = f % net::kRing;
+        if (net::state != 2) {
+            const bool got = net::cvIn.wait_for(l, std::chrono::seconds(f < 120 ? 90 : 20), [&] {
+                return !net::on || (net::remoteHave[i] && net::remoteFrame[i] == f);
+            });
+            if (!got) {
+                net::state = 2;
+                re4_log("net: the peer's input for frame %u did not come in time, the exchange stops", f);
+            }
+        }
+        if (net::remoteHave[i] && net::remoteFrame[i] == f) {
+            theirs = net::remote[i];
+            net::remoteHave[i] = false;
+        }
+    }
+    const Re4CorePad& host = net::role ? theirs : mine;
+    const Re4CorePad& guest = net::role ? mine : theirs;
+    padFrom(host, status[0]);
+    padFrom(guest, status[1]);
+}
+
 extern "C" int re4_pad2_connected(void)
 {
     std::lock_guard<std::mutex> lock(g_live2Lock);
-    return g_hasLive2 ? 1 : 0;
+    return (g_hasLive2 || net::on) ? 1 : 0;
 }
 
 void re4_pad_live(const Re4CorePad* pad)
@@ -555,6 +756,9 @@ u32 PADRead(PADStatus* status)
     }
     for (int i = 2; i < 4; i++) {
         status[i].err = kNoController;
+    }
+    if (net::on) {
+        netGate(status);
     }
     gFrame++;
     return 0;

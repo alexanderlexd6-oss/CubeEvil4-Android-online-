@@ -43,7 +43,7 @@ index 60f8bae..61401ae 100644
          return;
      }
      if (pEm == pSUB && (SpfFlagChk(pG, SPF_SUBCHAR))) {
-@@ -458,3 +461,141 @@ void cDmgInfo::move()
+@@ -458,3 +461,164 @@ void cDmgInfo::move()
  }
  
  cEmMgr EmMgr;
@@ -112,6 +112,9 @@ index 60f8bae..61401ae 100644
 +}
 +int re4_pl2_busy = 0; /* 1 while the second player moves: it may not offer context actions (patch 0262) */
 +extern "C" int re4_pad2_connected(void);
++extern "C" int re4_pl2_char(void);                        /* the character of the second player (pl_type), -1: the same as player 1 */
++extern "C" void re4_net_check(unsigned n, unsigned hash); /* online: compare the game state with the peer's every 30 frames */
++static inline unsigned re4_bits(float f) { unsigned u; __builtin_memcpy(&u, &f, 4); return u; }
 +
 +void re4_pl2_move()
 +{
@@ -130,7 +133,12 @@ index 60f8bae..61401ae 100644
 +        } else if (pPL && pPL->isAlive() && !StaFlagChk(pG, STA_SUSPEND)) {
 +            cPlayer* first = pPL;
 +            re4_pl_spawn_first = first;
++            const int keepType = pG->pl_type;
++            if (re4_pl2_char() >= 0) {
++                pG->pl_type = re4_pl2_char();
++            }
 +            cEm* e = EmMgr.create(0);
++            pG->pl_type = keepType;
 +            re4_pl_spawn_first = 0;
 +            pPL = first;
 +            if (tries++ < 5) {
@@ -163,6 +171,16 @@ index 60f8bae..61401ae 100644
 +            pLog->err(0, 0, "PL2: running, be_flag %08X, pos %f %f %f", (u32) pPL2->be_flag, pPL2->pos.x, pPL2->pos.y, pPL2->pos.z);
 +        }
 +    }
++    {
++        static unsigned checks = 0;
++        if ((++checks % 30) == 0 && pPL) {
++            unsigned h = re4_bits(pPL->pos.x) * 31u + re4_bits(pPL->pos.z);
++            h = h * 31u + re4_bits(pPL2->pos.x);
++            h = h * 31u + re4_bits(pPL2->pos.z);
++            h = h * 31u + (unsigned) pG->pl_life;
++            re4_net_check(checks, h);
++        }
++    }
 +    if (!SpfFlagChk(pG, SPF_PL) && (pPL2->be_flag & 0x20) &&
 +        (!StaFlagChk(pG, STA_SUSPEND) || (pPL2->be_flag & 0x800))) {
 +        cPlayer* first = pPL;
@@ -174,7 +192,12 @@ index 60f8bae..61401ae 100644
 +        int firstFlags = re4_getfl();
 +        re4_setfl(0);
 +        re4_pl2_busy = 1;
++        const int keepType2 = pG->pl_type;
++        if (re4_pl2_char() >= 0) {
++            pG->pl_type = re4_pl2_char();
++        }
 +        pPL2->move();
++        pG->pl_type = keepType2;
 +        re4_pl2_busy = 0;
 +        re4_pl2_flags = re4_getfl();
 +        re4_setfl(firstFlags);

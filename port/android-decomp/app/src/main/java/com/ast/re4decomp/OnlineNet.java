@@ -43,6 +43,25 @@ final class OnlineNet {
   static final int MAX_FRAME = 200 * 1024;
 
   /** "PAD\ta\tb\t..." (7 numbers) as numbers; null when it is not valid. */
+  /** NET type frame b sx sy cx cy l r hash: ten numbers of the parallel mode's exchange. */
+  static String netLine(int[] it) {
+    StringBuilder b = new StringBuilder("NET");
+    for (int i = 0; i < 10; i++) b.append('\t').append(i < it.length ? it[i] : 0);
+    return b.toString();
+  }
+
+  static int[] parseNet(String line) {
+    String[] f = line.split("\t");
+    if (f.length < 11) return null;
+    int[] v = new int[10];
+    try {
+      for (int i = 0; i < 10; i++) v[i] = (int) Long.parseLong(f[i + 1].trim());
+    } catch (NumberFormatException e) {
+      return null;
+    }
+    return v;
+  }
+
   static int[] parsePad(String line) {
     String[] f = line.split("\t");
     if (f.length != 8) return null;
@@ -96,6 +115,10 @@ final class OnlineNet {
     default void frame(byte[] jpeg) {}
     /** Host: the controller state of a guest (the 7 numbers of CoreBridge.pad2). */
     default void guestPad(String from, int[] pad) {}
+    /** Parallel mode: the host started both games; this is the character of player 2 (pl_type, -1: like player 1). */
+    default void play(int character) {}
+    /** Parallel mode: an item of the peer's game (CoreBridge.netPush: type, frame, 6 pad numbers, hash). */
+    default void netItem(int[] item) {}
   }
 
   /** What both sides offer to the screen. */
@@ -113,6 +136,10 @@ final class OnlineNet {
     default void sendPad(int[] pad) {}
     /** Host: whether a guest is in the room. */
     default boolean hasGuests() { return false; }
+    /** Parallel mode, host: both games start now (the guest is player 2 with this character). */
+    default void play(int character) {}
+    /** Parallel mode: an item of this device's game for the peer (CoreBridge.netPoll). */
+    default void sendNet(int[] item) {}
     void close();
   }
 
@@ -312,6 +339,9 @@ final class OnlineNet {
           } else if (line.startsWith("PAD\t")) {
             int[] pad = parsePad(line);
             if (pad != null) listener.guestPad(assigned, pad);
+          } else if (line.startsWith("NET\t")) {
+            int[] it = parseNet(line);
+            if (it != null) listener.netItem(it);
           } else if (line.startsWith("IMG\t")) {
             byte[] pic = fromHex(line.substring(4));
             if (pic != null) announceImage(assigned, pic);
@@ -387,6 +417,19 @@ final class OnlineNet {
       for (Peer p : peers) if (p.name != null) p.send("WAIT");
       announce("Sala: el host est\u00e1 preparando la partida. Esperad a que os deje entrar.");
       listener.started();
+    }
+
+    @Override public void play(int character) {
+      if (!open) return;
+      for (Peer p : peers) if (p.name != null) p.send("PLAY\t" + character);
+      announce("Sala: partida en paralelo, cada uno juega su copia.");
+      listener.play(character);
+    }
+
+    @Override public void sendNet(int[] item) {
+      if (!open || item == null) return;
+      final String line = netLine(item);
+      for (Peer p : peers) if (p.name != null) p.send(line);
     }
 
     /** The host controls Leon now: START to every guest, they open the game. */
@@ -469,6 +512,13 @@ final class OnlineNet {
           } else if (line.startsWith("FRM\t")) {
             byte[] jpg = fromHex(line.substring(4));
             if (jpg != null) listener.frame(jpg);
+          } else if (line.startsWith("NET\t")) {
+            int[] it = parseNet(line);
+            if (it != null) listener.netItem(it);
+          } else if (line.startsWith("PLAY\t")) {
+            int c = -1;
+            try { c = Integer.parseInt(line.substring(5).trim()); } catch (NumberFormatException ignored) { }
+            listener.play(c);
           } else if (line.equals("WAIT")) {
             listener.waiting();
           } else if (line.equals("START")) {
@@ -491,6 +541,16 @@ final class OnlineNet {
       if (!open || t.isEmpty()) return;
       try {
         writes.execute(() -> out.println("SAY\t" + t));
+      } catch (RuntimeException ignored) {
+        // closed meanwhile
+      }
+    }
+
+    @Override public void sendNet(int[] item) {
+      if (!open || item == null) return;
+      final String line = netLine(item);
+      try {
+        writes.execute(() -> out.println(line));
       } catch (RuntimeException ignored) {
         // closed meanwhile
       }

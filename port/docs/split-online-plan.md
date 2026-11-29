@@ -25,3 +25,14 @@ shows them and sends its controller (touch pad or gamepad, OnlineNet `PAD`, 7 nu
 numbers go to channel 1: the guest is player 2, the second Leon of patches 0260..0264. The host presses "Dejar entrar a los
 jugadores" (chat window) when he controls Leon; until then the guest only watches ("Cargando..."). No sound for the guest, one
 shared camera (the host's). Not done: names and life above the players, character choice, own save of the guest, sound.
+
+## Parallel mode ("no en vivo", 29.11.2026, untested on devices)
+
+Both phones run the game; only controllers cross the network (lockstep). Host = channel 0, guest = channel 1 = the second
+Leon (patches 0260..0264) on both devices. `pad.cpp` (`net::` gate in PADRead: input delay 3 frames, waits for the peer's
+input, 90 s at the start / 20 s later), JNI `CoreBridge.netEnable/netPush/netPoll/netState`, protocol lines `PLAY\tchar`
+and `NET\t<10 numbers>` in `OnlineNet`, `OnlineMenu.lockRole/startNetPump/netWatch`. Every 30 frames `re4_pl2_move` sends a hash
+(positions of both players, life): a difference shows "desync". Player 2's character: `CoreBridge.setPlayer2Character`
+(pl_type 0 Leon, 1 Ashley, 2 Ada, 4 Krauser, 5 HUNK; swapped around create and move of player 2).
+Limits: both must start a NEW game from the boot (card/saves must match), device-specific mods (cheats, aim assist,
+random enemies) must be off, the camera and HUD are the first player's, character art in the picker is text only.

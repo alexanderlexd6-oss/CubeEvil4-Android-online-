@@ -67,6 +67,8 @@
 #include <thread>
 #include <vector>
 
+static int netPendingRole = -1, netPendingDelay = 3, netPendingChar = -1;  // CoreBridge.netEnable before the core starts
+
 namespace {
 
 #define LOG(...) re4gx::LogTo("RE4Core", __VA_ARGS__)
@@ -80,6 +82,12 @@ struct CoreApi {
   int (*state)(void){};
   const char *(*message)(void){};
   void (*pad)(const Re4CorePad *){};
+  // optional (cores since 29.11.2026): the lockstep exchange of the online mode (see port/whole/runtime/pad.cpp)
+  void (*netEnable)(int, int){};
+  void (*netPush)(int, uint32_t, const Re4CorePad *, uint32_t){};
+  int (*netPoll)(int *, uint32_t *, Re4CorePad *, uint32_t *, int){};
+  int (*netState)(void){};
+  void (*pl2Char)(int){};
   void (*pad2)(const Re4CorePad *){};  // optional (cores since 26.11.2026): player 2's controller on channel 1, null: none
   unsigned (*rumble)(void){};
   int (*audio)(int16_t *, int){};
@@ -462,6 +470,13 @@ void loadCore(JNIEnv *env) {
   api.debugMenu = reinterpret_cast<void (*)(void)>(dlsym(api.main, "re4_core_debug_menu"));
   api.setDof = reinterpret_cast<void (*)(int)>(dlsym(api.main, "re4_core_set_dof"));
   api.pad2 = reinterpret_cast<void (*)(const Re4CorePad *)>(dlsym(api.main, "re4_core_pad2"));
+  api.netEnable = reinterpret_cast<void (*)(int, int)>(dlsym(api.main, "re4_core_net_enable"));
+  api.netPush = reinterpret_cast<void (*)(int, uint32_t, const Re4CorePad *, uint32_t)>(dlsym(api.main, "re4_core_net_push"));
+  api.netPoll = reinterpret_cast<int (*)(int *, uint32_t *, Re4CorePad *, uint32_t *, int)>(dlsym(api.main, "re4_core_net_poll"));
+  api.netState = reinterpret_cast<int (*)(void)>(dlsym(api.main, "re4_core_net_state"));
+  if (api.netEnable && netPendingRole >= 0) api.netEnable(netPendingRole, netPendingDelay);  // before the game thread runs
+  api.pl2Char = reinterpret_cast<void (*)(int)>(dlsym(api.main, "re4_core_set_pl2_char"));
+  if (api.pl2Char) api.pl2Char(netPendingChar);
   api.gyro = reinterpret_cast<void (*)(float, float)>(dlsym(api.main, "re4_core_gyro"));
   api.depth = reinterpret_cast<void (*)(const unsigned *, unsigned)>(dlsym(api.main, "re4_core_gx_depth"));
   api.setLetterbox = reinterpret_cast<void (*)(int)>(dlsym(api.main, "re4_core_set_letterbox"));
@@ -4571,4 +4586,44 @@ extern "C" JNIEXPORT void JNICALL Java_com_ast_re4decomp_CoreBridge_reportHang(J
     usleep(200000);
   }
   if (crashFd >= 0) fsync(crashFd);
+}
+
+// Online lockstep (OnlineNet): enable it before CoreBridge.start (role 0 host, 1 guest); the peer's items go in through
+// netPush, this device's items come out of netPoll as {type, frame, buttons, lx, ly, rx, ry, l, r, hash} (null: none).
+extern "C" JNIEXPORT void JNICALL Java_com_ast_re4decomp_CoreBridge_netEnable(JNIEnv *, jclass, jint role, jint delay) {
+  netPendingRole = role;
+  netPendingDelay = delay;
+  if (api.netEnable) api.netEnable(role, delay);
+}
+
+extern "C" JNIEXPORT void JNICALL Java_com_ast_re4decomp_CoreBridge_netPush(
+    JNIEnv *, jclass, jint type, jint frame, jint buttons, jint sx, jint sy, jint cx, jint cy, jint l, jint r, jint hash) {
+  if (!api.netPush) return;
+  Re4CorePad pad{static_cast<std::uint16_t>(buttons), static_cast<std::int8_t>(sx), static_cast<std::int8_t>(sy),
+                 static_cast<std::int8_t>(cx), static_cast<std::int8_t>(cy), static_cast<std::uint8_t>(l),
+                 static_cast<std::uint8_t>(r)};
+  api.netPush(type, static_cast<uint32_t>(frame), &pad, static_cast<uint32_t>(hash));
+}
+
+extern "C" JNIEXPORT jintArray JNICALL Java_com_ast_re4decomp_CoreBridge_netPoll(JNIEnv *env, jclass, jint waitMs) {
+  if (!api.netPoll) return nullptr;
+  int type = 0;
+  uint32_t frame = 0, hash = 0;
+  Re4CorePad pad{};
+  if (!api.netPoll(&type, &frame, &pad, &hash, waitMs)) return nullptr;
+  jint v[10] = {type, static_cast<jint>(frame), pad.buttons, pad.stickX, pad.stickY, pad.substickX, pad.substickY,
+                pad.triggerL, pad.triggerR, static_cast<jint>(hash)};
+  jintArray a = env->NewIntArray(10);
+  env->SetIntArrayRegion(a, 0, 10, v);
+  return a;
+}
+
+extern "C" JNIEXPORT jint JNICALL Java_com_ast_re4decomp_CoreBridge_netState(JNIEnv *, jclass) {
+  return api.netState ? api.netState() : 0;
+}
+
+// The second player's character (pl_type; -1 like player 1); before CoreBridge.start or while playing.
+extern "C" JNIEXPORT void JNICALL Java_com_ast_re4decomp_CoreBridge_setPlayer2Character(JNIEnv *, jclass, jint type) {
+  netPendingChar = type;
+  if (api.pl2Char) api.pl2Char(type);
 }

@@ -203,6 +203,16 @@ const char* re4_core_message(void);
 void re4_core_pad(const Re4CorePad* pad);
 /* Controller channel 1 (player 2, split screen test, 26.11.2026); NULL: no controller on channel 1. */
 void re4_core_pad2(const Re4CorePad* pad);
+
+/* Online play by input exchange (28.11.2026, runtime/pad.cpp "lockstep"): both devices run the game, only the controllers
+ * travel. enable before the game's first frame (role 0 host, 1 guest; delay in frames, 2..4 is usual); push: an item of
+ * the peer (type 0 input of `frame`, type 1 hash of the state); poll: the next item for the peer (1) or none (0) after
+ * waitMs; state: 0 off, 1 running, 2 the peer was too late, 3 a desync was seen. */
+void re4_core_net_enable(int role, int delay);
+void re4_core_net_push(int type, uint32_t frame, const Re4CorePad* pad, uint32_t hash);
+int re4_core_net_poll(int* type, uint32_t* frame, Re4CorePad* pad, uint32_t* hash, int waitMs);
+int re4_core_net_state(void);
+void re4_core_set_pl2_char(int pl_type); /* the second player's character (0 Leon, 1 Ashley, 2 Ada, 3, 4 Krauser, 5), -1 as player 1 */
 /* The rumble motor of channel 0 as the game drives it: bits 0-3 = motor on in
  * the last four frames (bit 0 the newest), bits 8-31 = frames so far (the app
  * stops vibrating when they stand still). Bit 4: the game shows a menu in the

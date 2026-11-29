@@ -25,6 +25,10 @@
 
 extern "C" void re4_pad_live(const Re4CorePad* pad);
 extern "C" void re4_pad_live2(const Re4CorePad* pad);
+extern "C" void re4_net_enable(int role, int delay);
+extern "C" void re4_net_push(int type, unsigned frame, const Re4CorePad* pad, unsigned hash);
+extern "C" int re4_net_poll(int* type, unsigned* frame, Re4CorePad* pad, unsigned* hash, int waitMs);
+extern "C" int re4_net_state(void);
 extern "C" unsigned re4_pad_rumble(void);
 extern "C" void re4_add_frame_hook(void (*hook)(unsigned));
 extern "C" int re4_log_tail(char* out, int size);
@@ -588,6 +592,32 @@ void re4_core_pad(const Re4CorePad* pad)
 void re4_core_pad2(const Re4CorePad* pad)
 {
     re4_pad_live2(pad);
+}
+
+void re4_core_net_enable(int role, int delay)
+{
+    re4_net_enable(role, delay);
+}
+
+void re4_core_net_push(int type, uint32_t frame, const Re4CorePad* pad, uint32_t hash)
+{
+    re4_net_push(type, frame, pad, hash);
+}
+
+int re4_core_net_poll(int* type, uint32_t* frame, Re4CorePad* pad, uint32_t* hash, int waitMs)
+{
+    return re4_net_poll(type, frame, pad, hash, waitMs);
+}
+
+extern "C" void re4_pl2_set_char(int);
+void re4_core_set_pl2_char(int t)
+{
+    re4_pl2_set_char(t);
+}
+
+int re4_core_net_state(void)
+{
+    return re4_net_state();
 }
 
 unsigned re4_core_rumble(void)

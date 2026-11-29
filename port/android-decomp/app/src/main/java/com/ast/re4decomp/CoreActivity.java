@@ -431,8 +431,13 @@ public final class CoreActivity extends Activity implements InputManager.InputDe
     String wiped = PlayerWipe.prepare(this, imports.root);
     if (!wiped.isEmpty()) Log.i(TAG, wiped);
     applyGraphics();
+    if (OnlineMenu.lockRole >= 0) {  // online, parallel mode: both devices run the game, only the controllers cross
+      CoreBridge.netEnable(OnlineMenu.lockRole, 3);
+      CoreBridge.setPlayer2Character(OnlineMenu.lockChar);
+    }
     startProblem = imports.root == null ? "No data folder"
         : CoreBridge.start(imports.root.getAbsolutePath(), coreSettings);
+    if (startProblem.isEmpty()) OnlineMenu.startNetPump();
     menuSupported = startProblem.isEmpty() && CoreBridge.hasMenu();
     SharedPreferences inputPrefs = getSharedPreferences(INPUT_PREFS, MODE_PRIVATE);
     input.setPlayer2(SplitScreenMenu.player2Device(this));  // the Split screen menu's choice
@@ -654,6 +659,7 @@ public final class CoreActivity extends Activity implements InputManager.InputDe
         chatButton.setVisibility(OnlineMenu.inRoom() ? View.VISIBLE : View.GONE);
         OnlineMenu.localPlayer2 = input != null && input.player2() != PlayerSlots.NONE;
         OnlineMenu.hostTick();
+        OnlineMenu.netWatch(CoreActivity.this);
         main.postDelayed(this, 1000);
       }
     };
@@ -4138,6 +4144,7 @@ public final class CoreActivity extends Activity implements InputManager.InputDe
   protected void onDestroy() {
     destroyed = true;
     OnlineMenu.detach(this);
+    if (isFinishing()) OnlineMenu.stopNetPump();
     if (streamThread != null) streamThread.quitSafely();
     if (thermal != null) thermal.stop();
     if (isFinishing()) CoreLog.stop();

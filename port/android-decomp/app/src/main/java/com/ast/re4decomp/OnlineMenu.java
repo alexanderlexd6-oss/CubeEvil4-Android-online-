@@ -322,6 +322,22 @@ final class OnlineMenu {
         hostPad(pad);
       }
 
+      @Override public void play(int character) {
+        UI.post(() -> {
+          lockRole = r.session instanceof OnlineNet.Client ? 1 : 0;
+          lockChar = character;
+          closeWindow(r);
+          Runnable go = startHook;
+          if (go != null) go.run();
+        });
+      }
+
+      @Override public void netItem(int[] it) {
+        if (it != null && it.length >= 10) {
+          CoreBridge.netPush(it[0], it[1], it[2], it[3], it[4], it[5], it[6], it[7], it[8], it[9]);
+        }
+      }
+
       @Override public void started() {
         UI.post(() -> {
           if (r.session instanceof OnlineNet.Client) {
@@ -390,6 +406,24 @@ final class OnlineMenu {
     input.setOnEditorActionListener((v, id, ev) -> { send.run(); return true; });
     button(a, box, "Enviar", send);
     if (r.session instanceof OnlineNet.Server) {
+      TextView who = new TextView(a);
+      who.setText("Personaje del jugador 2 (partida en paralelo):");
+      who.setPadding(0, dp(a, 10), 0, 0);
+      box.addView(who);
+      final android.widget.Spinner pick = new android.widget.Spinner(a);
+      final String[] names = {"Igual que el jugador 1", "Leon", "Ashley", "Ada", "Krauser", "HUNK"};
+      final int[] types = {-1, 0, 1, 2, 4, 5};
+      pick.setAdapter(new android.widget.ArrayAdapter<>(a, android.R.layout.simple_spinner_dropdown_item, names));
+      box.addView(pick);
+      button(a, box, "Partida en paralelo (beta): cada uno juega su copia", () -> {
+        OnlineNet.Session s = r.session;
+        if (s == null) return;
+        if (!s.hasGuests()) {
+          Toast.makeText(a, "Todavía no hay otro jugador en la sala", Toast.LENGTH_LONG).show();
+          return;
+        }
+        s.play(types[pick.getSelectedItemPosition()]);
+      });
       button(a, box, "Empezar partida (los demás esperan)", () -> {
         OnlineNet.Session s = r.session;
         if (s != null) s.start();
@@ -675,6 +709,45 @@ final class OnlineMenu {
 
   static void setFrameSink(FrameSink f) { frameSink = f; }
 
+  // ----------------------------------------------------------------------- parallel mode (each device runs the game)
+
+  /** -1 off, 0 host, 1 guest: set when the host pressed "Partida en paralelo"; CoreActivity enables the exchange then. */
+  static volatile int lockRole = -1;
+  /** The character (pl_type) of player 2, -1 like player 1. */
+  static volatile int lockChar = -1;
+  private static volatile boolean pumpOn;
+  private static int lastNetState;
+
+  /** After the core started: the thread that takes this device's items out of the game and sends them to the peer. */
+  static void startNetPump() {
+    if (lockRole < 0 || pumpOn) return;
+    pumpOn = true;
+    Thread t = new Thread(() -> {
+      while (pumpOn) {
+        int[] it = CoreBridge.netPoll(200);
+        if (it == null) continue;
+        Room r = room;
+        OnlineNet.Session s = r == null ? null : r.session;
+        if (s != null && !r.ended) s.sendNet(it);
+      }
+    }, "online-net");
+    t.setDaemon(true);
+    t.start();
+  }
+
+  static void stopNetPump() { pumpOn = false; lockRole = -1; lastNetState = 0; }
+
+  /** About once a second from the game screen: tells when the two games stopped agreeing or one was too late. */
+  static void netWatch(Activity a) {
+    if (lockRole < 0) return;
+    int st = CoreBridge.netState();
+    if (st != lastNetState) {
+      lastNetState = st;
+      if (st == 2) Toast.makeText(a, "El otro jugador tarda demasiado: la partida en paralelo se par\u00f3", Toast.LENGTH_LONG).show();
+      if (st == 3) Toast.makeText(a, "Las dos partidas ya no coinciden (desincronizaci\u00f3n)", Toast.LENGTH_LONG).show();
+    }
+  }
+
   /** Whether this device is a guest of a room. */
   static boolean isGuest() {
     Room r = room;
@@ -704,7 +777,7 @@ final class OnlineMenu {
   static boolean wantsFrames() {
     Room r = room;
     OnlineNet.Session s = r == null ? null : r.session;
-    return s instanceof OnlineNet.Server && !r.ended && s.hasGuests();
+    return lockRole < 0 && s instanceof OnlineNet.Server && !r.ended && s.hasGuests();
   }
 
   static void sendFrame(byte[] jpeg) {
