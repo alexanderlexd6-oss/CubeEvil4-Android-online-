@@ -20249,3 +20249,9 @@ Patch 0261: while an enemy moves against the second Leon, `pG->pl_life/pl_life_m
 the infrared scope, an object push, a sub screen or an event runs (the one camera of the game then belongs to one player; the
 global flags would not match the copied state): suspected cause of the crash when aiming with other weapons online (not
 confirmed without a crash report). The parallel mode starts the core with RE4_SKIP_INTRO=1 (no logos).
+
+Camera of the second player in the streamed mode (29.11.2026): with the guest watching the host's picture the second player used
+his own camera for walking while seeing the first player's (wrong directions, no way to move the view). Patch 0265 now uses the
+second camera for him only (a) in the online parallel mode (each device draws its own), or (b) while he aims: then it is also
+the picture the host's screen (and so the stream) shows. Lobby: the streamed way (guests watch, then play the second Leon) is the
+main button; the parallel mode is marked experimental; the player-2 character applies to both.

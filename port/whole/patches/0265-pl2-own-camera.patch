@@ -7,7 +7,7 @@
 diff --git a/src/game/camera.cpp b/src/game/camera.cpp
 --- a/src/game/camera.cpp
 +++ b/src/game/camera.cpp
-@@ -191,3 +191,138 @@
+@@ -191,3 +191,145 @@
      vec->z = -(cosf(ang) * 240.0f / sinf(ang));
      PSMTXMultVecSR(pG->Camera.mat, vec, vec);
  }
@@ -29,6 +29,7 @@ diff --git a/src/game/camera.cpp b/src/game/camera.cpp
 +static const void* re4_cs2Data;
 +static int re4_cs2Valid, re4_cam2Show, re4_presented;
 +static int re4_camOwn1;
++static int re4_cam2Use; /* the second camera is the one shown/used for the second player (see re4_cam2_after) */
 +
 +static int re4_cam2_active()
 +{
@@ -54,6 +55,7 @@ diff --git a/src/game/camera.cpp b/src/game/camera.cpp
 +void re4_cam2_after()
 +{
 +    re4_cam2Show = 0;
++    re4_cam2Use = 0;
 +    if (!re4_cam2_active()) {
 +        re4_cs2Valid = 0;
 +        return;
@@ -89,6 +91,11 @@ diff --git a/src/game/camera.cpp b/src/game/camera.cpp
 +    re4_cam2 = pG->Camera;
 +    memcpy(re4_view2, &View, sizeof(VIEW));
 +    re4_cam2Show = 1;
++    /* Online parallel mode (each device draws its own picture): the second player always uses his camera. With the picture
++       streamed (the guest watches the host's screen) and in the local test the one picture is the first player's, so the
++       second player walks relative to it; only while he aims it becomes his camera (the shoulder view moves with his
++       stick, the host's screen shows it for that time). */
++    re4_cam2Use = re4_net_role() >= 0 || (pPL2->r_no_0 == 0 && (pPL2->r_no_1 == 0xB || pPL2->r_no_1 == 6));
 +    memcpy(&CamCtrl, re4_cs1, sizeof(CameraControl));
 +    memcpy(&CamSmth, re4_sm1, sizeof(CameraSmooth));
 +    pG->Camera = g1;
@@ -99,7 +106,7 @@ diff --git a/src/game/camera.cpp b/src/game/camera.cpp
 +void re4_cam2_enter()
 +{
 +    re4_camOwn1 = 0;
-+    if (!re4_cs2Valid || !re4_cam2Show) {
++    if (!re4_cs2Valid || !re4_cam2Show || !re4_cam2Use) {
 +        return;
 +    }
 +    memcpy(re4_cs1, &CamCtrl, sizeof(CameraControl));
@@ -128,7 +135,7 @@ diff --git a/src/game/camera.cpp b/src/game/camera.cpp
 +// end of the frame: the guest's device draws with the second player's camera
 +void re4_cam_present()
 +{
-+    if (re4_cam2Show && re4_cs2Valid && re4_net_role() == 1 && !re4_presented) {
++    if (re4_cam2Show && re4_cs2Valid && !re4_presented && (re4_net_role() == 1 || (re4_net_role() < 0 && re4_cam2Use))) {
 +        re4_camSave = pG->Camera;
 +        memcpy(re4_view1, &View, sizeof(VIEW));
 +        pG->Camera = re4_cam2;

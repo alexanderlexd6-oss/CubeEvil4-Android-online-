@@ -408,7 +408,7 @@ final class OnlineMenu {
     button(a, box, "Enviar", send);
     if (r.session instanceof OnlineNet.Server) {
       TextView who = new TextView(a);
-      who.setText("Personaje del jugador 2 (partida en paralelo):");
+      who.setText("Personaje del jugador 2:");
       who.setPadding(0, dp(a, 10), 0, 0);
       box.addView(who);
       final android.widget.Spinner pick = new android.widget.Spinner(a);
@@ -416,7 +416,18 @@ final class OnlineMenu {
       final int[] types = {-1, 0, 1, 2, 4, 5};
       pick.setAdapter(new android.widget.ArrayAdapter<>(a, android.R.layout.simple_spinner_dropdown_item, names));
       box.addView(pick);
-      button(a, box, "Partida en paralelo (beta): cada uno juega su copia", () -> {
+      // the way of the first tests: the guests watch the host's screen until the host has started or loaded the game
+      // (the host then lets them in) and then play the second Leon
+      button(a, box, "Empezar partida (los demás ven tu pantalla hasta que entres al juego)", () -> {
+        OnlineNet.Session s = r.session;
+        CoreBridge.setPlayer2Character(types[pick.getSelectedItemPosition()]);
+        if (s != null) s.start();
+      });
+      TextView exp = new TextView(a);
+      exp.setText("Experimental (puede no sincronizar):");
+      exp.setPadding(0, dp(a, 14), 0, 0);
+      box.addView(exp);
+      button(a, box, "Partida en paralelo: cada uno juega su copia", () -> {
         OnlineNet.Session s = r.session;
         if (s == null) return;
         if (!s.hasGuests()) {
@@ -424,10 +435,6 @@ final class OnlineMenu {
           return;
         }
         s.play(types[pick.getSelectedItemPosition()]);
-      });
-      button(a, box, "Empezar partida (los demás esperan)", () -> {
-        OnlineNet.Session s = r.session;
-        if (s != null) s.start();
       });
     } else {
       TextView wait = new TextView(a);
