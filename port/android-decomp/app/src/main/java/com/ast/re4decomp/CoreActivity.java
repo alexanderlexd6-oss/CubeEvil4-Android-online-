@@ -2,6 +2,7 @@ package com.ast.re4decomp;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.graphics.Bitmap;
 import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.Context;
@@ -651,10 +652,18 @@ public final class CoreActivity extends Activity implements InputManager.InputDe
       @Override public void run() {
         if (isDestroyed()) return;
         chatButton.setVisibility(OnlineMenu.inRoom() ? View.VISIBLE : View.GONE);
+        OnlineMenu.localPlayer2 = input != null && input.player2() != PlayerSlots.NONE;
+        OnlineMenu.hostTick();
         main.postDelayed(this, 1000);
       }
     };
     main.post(chatTick);
+    // online host: while a guest is in the room, about 12 pictures a second of the game go to him (PixelCopy of the game's
+    // surface, JPEG on a thread of its own); his controller comes back as player 2 (OnlineMenu.hostPad)
+    streamThread = new android.os.HandlerThread("online-frames");
+    streamThread.start();
+    streamHandler = new Handler(streamThread.getLooper());
+    main.postDelayed(streamTick, 500);
     OnlineMenu.attach(this);
     setContentView(root);
     // Android Automotive: the bars the car keeps stay off the picture (CarDisplay; nothing elsewhere)
@@ -2442,6 +2451,47 @@ public final class CoreActivity extends Activity implements InputManager.InputDe
     touchBenchB = b;
   }
 
+  // ------------------------------------------------------------------------------- online host: pictures for the guests
+  private android.os.HandlerThread streamThread;
+  private Handler streamHandler;
+  private Bitmap streamBmp;
+  private volatile boolean streamBusy;
+  private int streamErrors;
+  private final Runnable streamTick = new Runnable() {
+    @Override public void run() {
+      if (destroyed) return;
+      main.postDelayed(this, 80);
+      if (streamBusy || !OnlineMenu.wantsFrames() || Build.VERSION.SDK_INT < 24) return;
+      final SurfaceView sv = surface;
+      if (sv == null || !sv.getHolder().getSurface().isValid()) return;
+      int w = sv.getWidth(), h = sv.getHeight();
+      if (w <= 0 || h <= 0) return;
+      int tw = Math.min(480, w), th = Math.max(1, h * tw / w);
+      if (streamBmp == null || streamBmp.getWidth() != tw || streamBmp.getHeight() != th) {
+        streamBmp = Bitmap.createBitmap(tw, th, Bitmap.Config.ARGB_8888);
+      }
+      streamBusy = true;
+      try {
+        android.view.PixelCopy.request(sv, streamBmp, result -> {
+          try {
+            if (result == android.view.PixelCopy.SUCCESS) {
+              java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream(32 * 1024);
+              streamBmp.compress(Bitmap.CompressFormat.JPEG, 50, bos);
+              OnlineMenu.sendFrame(bos.toByteArray());
+            } else if (streamErrors++ < 3) {
+              Log.w(TAG, "online: picture of the game failed, PixelCopy result " + result);
+            }
+          } finally {
+            streamBusy = false;
+          }
+        }, streamHandler);
+      } catch (IllegalArgumentException e) {
+        streamBusy = false;
+        if (streamErrors++ < 3) Log.w(TAG, "online: picture of the game not possible: " + e);
+      }
+    }
+  };
+
   private void send() {
     // photo mode: the game stands, PhotoMode reads the controllers itself (and sends the camera's input)
     if (photo != null && photo.active()) return;
@@ -4088,6 +4138,7 @@ public final class CoreActivity extends Activity implements InputManager.InputDe
   protected void onDestroy() {
     destroyed = true;
     OnlineMenu.detach(this);
+    if (streamThread != null) streamThread.quitSafely();
     if (thermal != null) thermal.stop();
     if (isFinishing()) CoreLog.stop();
     main.removeCallbacksAndMessages(null);

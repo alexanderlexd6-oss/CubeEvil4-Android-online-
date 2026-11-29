@@ -25,9 +25,9 @@ import java.util.concurrent.Executors;
  * only connects the players; the game's own state is not sent.
  *
  * Protocol (one UTF-8 line each; the fields of a line are split by a tab):
- *   client -> server: HELLO name | SAY text | IMG hex | BYE
+ *   client -> server: HELLO name | SAY text | IMG hex | PAD b lx ly rx ry l r (the guest's controller) | BYE
  *   server -> client: WELCOME serverName assignedName | FULL | PLAYERS name1 name2 ... | MSG text | IMG from hex
- *                     | WAIT (the host is loading: stay in the lobby) | START (the host controls Leon: open the game)
+ *                     | FRM hex (a picture of the host's game) | WAIT (the host is loading: stay in the lobby) | START (the host controls Leon: open the game)
  *   (IMG: a picture of at most MAX_IMAGE bytes written as hex text, for GIFs and other images in the chat)
  *   search (UDP, to the port of the lobby): "CE4?" -> "CE4!" serverName tcpPort players
  * Every call that waits for the network (join, search) must run off the main thread; say() and close() may be called
@@ -39,6 +39,27 @@ final class OnlineNet {
   private static final int CONNECT_MS = 4000;
   /** The largest picture (bytes) that goes through the chat. It travels as one line of hex text. */
   static final int MAX_IMAGE = 250 * 1024;
+  /** The most bytes of one picture of the running game (JPEG) that is sent. */
+  static final int MAX_FRAME = 200 * 1024;
+
+  /** "PAD\ta\tb\t..." (7 numbers) as numbers; null when it is not valid. */
+  static int[] parsePad(String line) {
+    String[] f = line.split("\t");
+    if (f.length != 8) return null;
+    int[] p = new int[7];
+    try {
+      for (int i = 0; i < 7; i++) p[i] = Integer.parseInt(f[i + 1]);
+    } catch (NumberFormatException e) {
+      return null;
+    }
+    return p;
+  }
+
+  static String padLine(int[] p) {
+    StringBuilder b = new StringBuilder("PAD");
+    for (int i = 0; i < 7; i++) b.append('\t').append(i < p.length ? p[i] : 0);
+    return b.toString();
+  }
 
   static String toHex(byte[] b) {
     final char[] d = "0123456789abcdef".toCharArray();
@@ -71,6 +92,10 @@ final class OnlineNet {
     void started();
     /** The host is loading the game; the guests wait in the lobby until the host lets them in (started()). */
     default void waiting() {}
+    /** Guest: a picture (JPEG) of the host's running game. */
+    default void frame(byte[] jpeg) {}
+    /** Host: the controller state of a guest (the 7 numbers of CoreBridge.pad2). */
+    default void guestPad(String from, int[] pad) {}
   }
 
   /** What both sides offer to the screen. */
@@ -82,6 +107,12 @@ final class OnlineNet {
     void start();
     /** The host lets the guests in, when he controls Leon: they open the game now (does nothing for a guest). */
     default void release() {}
+    /** Host: a picture of the game for every guest (dropped while the last one is still being sent). */
+    default void sendFrame(byte[] jpeg) {}
+    /** Guest: this device's controller state for the host's game. */
+    default void sendPad(int[] pad) {}
+    /** Host: whether a guest is in the room. */
+    default boolean hasGuests() { return false; }
     void close();
   }
 
@@ -278,6 +309,9 @@ final class OnlineNet {
           if (line.startsWith("SAY\t")) {
             String text = cleanText(line.substring(4));
             if (!text.isEmpty()) announce(assigned + ": " + text);
+          } else if (line.startsWith("PAD\t")) {
+            int[] pad = parsePad(line);
+            if (pad != null) listener.guestPad(assigned, pad);
           } else if (line.startsWith("IMG\t")) {
             byte[] pic = fromHex(line.substring(4));
             if (pic != null) announceImage(assigned, pic);
@@ -300,6 +334,27 @@ final class OnlineNet {
     private void announce(String text) {
       for (Peer p : peers) if (p.name != null) p.send("MSG\t" + text);
       listener.message(text);
+    }
+
+    private final java.util.concurrent.atomic.AtomicInteger framesQueued = new java.util.concurrent.atomic.AtomicInteger();
+
+    @Override public void sendFrame(byte[] jpeg) {
+      if (!open || jpeg == null || jpeg.length == 0 || jpeg.length > MAX_FRAME || framesQueued.get() > 0) return;
+      final String line = "FRM\t" + toHex(jpeg);
+      for (Peer p : peers) {
+        if (p.name == null) continue;
+        framesQueued.incrementAndGet();
+        try {
+          writes.execute(() -> { try { p.out.println(line); } finally { framesQueued.decrementAndGet(); } });
+        } catch (RuntimeException e) {
+          framesQueued.decrementAndGet();
+        }
+      }
+    }
+
+    @Override public boolean hasGuests() {
+      for (Peer p : peers) if (p.name != null) return true;
+      return false;
     }
 
     private void announceImage(String from, byte[] pic) {
@@ -411,6 +466,9 @@ final class OnlineNet {
             String[] f = line.split("\t", 3);
             byte[] pic = f.length == 3 ? fromHex(f[2]) : null;
             if (pic != null) listener.image(f[1], pic);
+          } else if (line.startsWith("FRM\t")) {
+            byte[] jpg = fromHex(line.substring(4));
+            if (jpg != null) listener.frame(jpg);
           } else if (line.equals("WAIT")) {
             listener.waiting();
           } else if (line.equals("START")) {
@@ -433,6 +491,16 @@ final class OnlineNet {
       if (!open || t.isEmpty()) return;
       try {
         writes.execute(() -> out.println("SAY\t" + t));
+      } catch (RuntimeException ignored) {
+        // closed meanwhile
+      }
+    }
+
+    @Override public void sendPad(int[] pad) {
+      if (!open || pad == null) return;
+      final String line = padLine(pad);
+      try {
+        writes.execute(() -> out.println(line));
       } catch (RuntimeException ignored) {
         // closed meanwhile
       }

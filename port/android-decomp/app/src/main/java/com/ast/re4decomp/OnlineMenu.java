@@ -67,6 +67,7 @@ final class OnlineMenu {
     ScrollView gameChatScroll;
     AlertDialog gameChatDialog;
     String players = "";
+    boolean guestOpen;
     // the screen and views of the window that is open now (null while none is)
     Activity act;
     AlertDialog dialog;
@@ -293,20 +294,41 @@ final class OnlineMenu {
           r.ended = true;
           if (room == r) room = null;
           closeWindow(r);
+          guestInput = false;
+          GuestActivity.roomClosed(why);
           if (r.act != null) Toast.makeText(r.act, why, Toast.LENGTH_LONG).show();
         });
       }
 
       @Override public void waiting() {
         UI.post(() -> {
-          r.chat.append("El host est\u00e1 cargando la partida. Espera aqu\u00ed: entrar\u00e1s cuando controle a Leon.\n");
+          r.chat.append("El host est\u00e1 cargando la partida.\n");
           if (r.chatView != null) r.chatView.setText(r.chat);
-          Toast.makeText(r.act != null ? r.act : a, "Esperando al host\u2026", Toast.LENGTH_LONG).show();
+          if (!r.guestOpen) {
+            r.guestOpen = true;
+            Activity from = r.act != null ? r.act : a;
+            closeWindow(r);
+            from.startActivity(new Intent(from, GuestActivity.class));
+          }
         });
+      }
+
+      @Override public void frame(byte[] jpeg) {
+        FrameSink f = frameSink;
+        if (f != null) f.frame(jpeg);
+      }
+
+      @Override public void guestPad(String from, int[] pad) {
+        hostPad(pad);
       }
 
       @Override public void started() {
         UI.post(() -> {
+          if (r.session instanceof OnlineNet.Client) {
+            // a guest does not run the game: the host's picture is on his screen, now his controller counts
+            GuestActivity.letIn();
+            return;
+          }
           closeWindow(r);
           Runnable go = startHook;
           if (go != null) go.run();
@@ -589,6 +611,7 @@ final class OnlineMenu {
       let.setText("Dejar entrar a los jugadores");
       let.setOnClickListener(v -> {
         OnlineNet.Session ss = r.session;
+        guestInput = true;
         if (ss != null) ss.release();
         Toast.makeText(a, "Jugadores invitados a entrar", Toast.LENGTH_SHORT).show();
       });
@@ -635,5 +658,76 @@ final class OnlineMenu {
     }, "online-image");
     t.setDaemon(true);
     t.start();
+  }
+
+  // ----------------------------------------------------------------------- the picture and the controllers of a guest
+
+  /** Guest: gets the pictures of the host's game. */
+  interface FrameSink { void frame(byte[] jpeg); }
+
+  private static volatile FrameSink frameSink;
+  /** Host: true once "Dejar entrar a los jugadores" was pressed: from then on a guest's controller counts. */
+  private static volatile boolean guestInput;
+  private static volatile long lastGuestPadMs;
+  private static volatile boolean guestPadOn;
+  /** Host: set by the game screen while a local controller is player 2's (then a guest's controller is ignored). */
+  static volatile boolean localPlayer2;
+
+  static void setFrameSink(FrameSink f) { frameSink = f; }
+
+  /** Whether this device is a guest of a room. */
+  static boolean isGuest() {
+    Room r = room;
+    return r != null && !r.ended && r.session instanceof OnlineNet.Client;
+  }
+
+  /** Guest: the controller state to the host. */
+  static void sendGuestPad(int[] pad) {
+    Room r = room;
+    OnlineNet.Session s = r == null ? null : r.session;
+    if (s != null && !r.ended) s.sendPad(pad);
+  }
+
+  /** The names of the players of the room, as the lobby shows them. */
+  static String playersText() {
+    Room r = room;
+    return r == null ? "" : r.players;
+  }
+
+  /** The guest leaves the room (his screen was closed). */
+  static void leaveRoom() {
+    Room r = room;
+    if (r != null) leave(r);
+  }
+
+  /** Host: whether the game screen should send pictures now (a guest is in the room). */
+  static boolean wantsFrames() {
+    Room r = room;
+    OnlineNet.Session s = r == null ? null : r.session;
+    return s instanceof OnlineNet.Server && !r.ended && s.hasGuests();
+  }
+
+  static void sendFrame(byte[] jpeg) {
+    Room r = room;
+    OnlineNet.Session s = r == null ? null : r.session;
+    if (s != null) s.sendFrame(jpeg);
+  }
+
+  /** Host: a guest's controller state: it is player 2's, the second Leon (CoreBridge.pad2 / channel 1). */
+  static void hostPad(int[] p) {
+    if (!guestInput || localPlayer2 || p == null || p.length < 7) return;
+    lastGuestPadMs = android.os.SystemClock.uptimeMillis();
+    guestPadOn = true;
+    CoreBridge.pad2(true, p[0], p[1], p[2], p[3], p[4], p[5], p[6]);
+  }
+
+  /** Host, about once a second: a guest who stopped sending (left, lost the connection) lets the second Leon go. */
+  static void hostTick() {
+    if (guestPadOn && android.os.SystemClock.uptimeMillis() - lastGuestPadMs > 2500) {
+      guestPadOn = false;
+      CoreBridge.pad2(false, 0, 0, 0, 0, 0, 0, 0);
+    }
+    Room r = room;
+    if ((r == null || r.ended) && guestInput) guestInput = false;
   }
 }

@@ -40,6 +40,9 @@
             android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation|locale|layoutDirection|uiMode|screenLayout|smallestScreenSize|density">
             <meta-data android:name="distractionOptimized" android:value="false" />
         </activity>
+        <!-- the screen of a guest of an online room: the host's picture and this device's controller -->
+        <activity android:name=".GuestActivity" android:exported="false" android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation|uiMode|screenLayout|smallestScreenSize|density" />
         <activity android:name=".ControllerActivity" android:exported="false" android:screenOrientation="sensorLandscape"
             android:configChanges="orientation|screenSize|keyboardHidden" />
         <!-- the way back to the start screen from a running game (Management: "Import other discs"): ends the game's

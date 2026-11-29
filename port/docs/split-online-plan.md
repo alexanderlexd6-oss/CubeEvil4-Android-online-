@@ -16,3 +16,12 @@ Vorgehen in kleinen Schritten, nach jedem Schritt Build APK (GitHub Actions, Bra
 6. Figurenwahl und Name über der Lebensanzeige.
 
 Grenzen: Zwischensequenzen und Ereignisse gehen von einem Spieler aus. Der Kern im eigenen Prozess (IPC) kennt Kanal 1 noch nicht.
+
+## Online v0 "mirror" (28.11.2026)
+
+The game runs only on the host's device. While a guest is in the room, the host sends about 12 JPEG pictures a second of the
+running game (CoreActivity.streamTick, PixelCopy of the game surface, OnlineNet `FRM`). The guest's screen (GuestActivity)
+shows them and sends its controller (touch pad or gamepad, OnlineNet `PAD`, 7 numbers like CoreBridge.pad2). On the host the
+numbers go to channel 1: the guest is player 2, the second Leon of patches 0260..0264. The host presses "Dejar entrar a los
+jugadores" (chat window) when he controls Leon; until then the guest only watches ("Cargando..."). No sound for the guest, one
+shared camera (the host's). Not done: names and life above the players, character choice, own save of the guest, sound.
