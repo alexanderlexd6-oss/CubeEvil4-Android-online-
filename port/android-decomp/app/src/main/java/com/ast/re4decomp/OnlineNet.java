@@ -27,6 +27,7 @@ import java.util.concurrent.Executors;
  * Protocol (one UTF-8 line each; the fields of a line are split by a tab):
  *   client -> server: HELLO name | SAY text | IMG hex | BYE
  *   server -> client: WELCOME serverName assignedName | FULL | PLAYERS name1 name2 ... | MSG text | IMG from hex
+ *                     | WAIT (the host is loading: stay in the lobby) | START (the host controls Leon: open the game)
  *   (IMG: a picture of at most MAX_IMAGE bytes written as hex text, for GIFs and other images in the chat)
  *   search (UDP, to the port of the lobby): "CE4?" -> "CE4!" serverName tcpPort players
  * Every call that waits for the network (join, search) must run off the main thread; say() and close() may be called
@@ -68,6 +69,8 @@ final class OnlineNet {
     void closed(String why);
     /** The host started the game: everybody opens it now. */
     void started();
+    /** The host is loading the game; the guests wait in the lobby until the host lets them in (started()). */
+    default void waiting() {}
   }
 
   /** What both sides offer to the screen. */
@@ -75,8 +78,10 @@ final class OnlineNet {
     void say(String text);
     /** Sends a picture to everybody; ignored when it is larger than MAX_IMAGE. */
     default void sayImage(byte[] data) {}
-    /** The host starts the game for everybody (does nothing for a guest). */
+    /** The host opens the game for himself; the guests are told to wait (does nothing for a guest). */
     void start();
+    /** The host lets the guests in, when he controls Leon: they open the game now (does nothing for a guest). */
+    default void release() {}
     void close();
   }
 
@@ -321,11 +326,19 @@ final class OnlineNet {
       if (open && !t.isEmpty()) announce(hostPlayer + ": " + t);
     }
 
-    /** The host starts the game: START to every guest, and the host's own screen is told too. */
+    /** The host starts the game: the guests are told WAIT (they stay in the lobby), the host's own screen opens it. */
     @Override public void start() {
       if (!open) return;
-      for (Peer p : peers) if (p.name != null) p.send("START");
+      for (Peer p : peers) if (p.name != null) p.send("WAIT");
+      announce("Sala: el host est\u00e1 preparando la partida. Esperad a que os deje entrar.");
       listener.started();
+    }
+
+    /** The host controls Leon now: START to every guest, they open the game. */
+    @Override public void release() {
+      if (!open) return;
+      for (Peer p : peers) if (p.name != null) p.send("START");
+      announce("Sala: el host os deja entrar.");
     }
 
     @Override public void close() {
@@ -398,6 +411,8 @@ final class OnlineNet {
             String[] f = line.split("\t", 3);
             byte[] pic = f.length == 3 ? fromHex(f[2]) : null;
             if (pic != null) listener.image(f[1], pic);
+          } else if (line.equals("WAIT")) {
+            listener.waiting();
           } else if (line.equals("START")) {
             listener.started();
           }

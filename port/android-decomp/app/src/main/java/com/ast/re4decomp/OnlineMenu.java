@@ -297,6 +297,14 @@ final class OnlineMenu {
         });
       }
 
+      @Override public void waiting() {
+        UI.post(() -> {
+          r.chat.append("El host est\u00e1 cargando la partida. Espera aqu\u00ed: entrar\u00e1s cuando controle a Leon.\n");
+          if (r.chatView != null) r.chatView.setText(r.chat);
+          Toast.makeText(r.act != null ? r.act : a, "Esperando al host\u2026", Toast.LENGTH_LONG).show();
+        });
+      }
+
       @Override public void started() {
         UI.post(() -> {
           closeWindow(r);
@@ -360,7 +368,7 @@ final class OnlineMenu {
     input.setOnEditorActionListener((v, id, ev) -> { send.run(); return true; });
     button(a, box, "Enviar", send);
     if (r.session instanceof OnlineNet.Server) {
-      button(a, box, "Empezar partida", () -> {
+      button(a, box, "Empezar partida (los demás esperan)", () -> {
         OnlineNet.Session s = r.session;
         if (s != null) s.start();
       });
@@ -576,6 +584,16 @@ final class OnlineMenu {
         Toast.makeText(a, "No hay selector de archivos", Toast.LENGTH_LONG).show();
       }
     });
+    if (r.session instanceof OnlineNet.Server) {
+      Button let = new Button(a);
+      let.setText("Dejar entrar a los jugadores");
+      let.setOnClickListener(v -> {
+        OnlineNet.Session ss = r.session;
+        if (ss != null) ss.release();
+        Toast.makeText(a, "Jugadores invitados a entrar", Toast.LENGTH_SHORT).show();
+      });
+      box.addView(let);
+    }
     Button go = new Button(a);
     go.setText("Enviar");
     go.setOnClickListener(v -> send.run());
