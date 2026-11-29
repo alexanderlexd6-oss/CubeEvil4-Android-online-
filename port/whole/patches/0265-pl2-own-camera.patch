@@ -7,7 +7,7 @@
 diff --git a/src/game/camera.cpp b/src/game/camera.cpp
 --- a/src/game/camera.cpp
 +++ b/src/game/camera.cpp
-@@ -191,3 +191,123 @@
+@@ -191,3 +191,138 @@
      vec->z = -(cosf(ang) * 240.0f / sinf(ang));
      PSMTXMultVecSR(pG->Camera.mat, vec, vec);
  }
@@ -18,7 +18,7 @@ diff --git a/src/game/camera.cpp b/src/game/camera.cpp
 +// with one camera. Both devices of the online parallel mode simulate both cameras (the second player walks relative
 +// to his camera); the guest's device only SHOWS the second one (re4_cam_present at the end of the frame, put back at
 +// the start of the next). While no second player is there, or an event/cutscene camera runs, nothing changes.
-+class cPlayer;
++#include "player.h"
 +extern cPlayer* pPL;
 +extern cPlayer* pPL2;
 +extern "C" int re4_pad2_connected(void);
@@ -32,7 +32,22 @@ diff --git a/src/game/camera.cpp b/src/game/camera.cpp
 +
 +static int re4_cam2_active()
 +{
-+    return pPL2 && pPL && re4_pad2_connected() && !StaFlagChk(pG, STA_EVENT) && !SpfFlagChk(pG, SPF_CAMERA);
++    if (!(pPL2 && pPL && re4_pad2_connected()) || StaFlagChk(pG, STA_EVENT) || SpfFlagChk(pG, SPF_CAMERA)) {
++        return 0;
++    }
++    /* a scope, binoculars, the infrared scope or an object being pushed run the one camera of the game for one player:
++       the second camera is not used then (its state would not match the global flags: crash) */
++    if (StaFlagChk(pG, STA_SUB_SCRN) || StaFlagChk(pG, STA_SCOPE_CAMERA) || StaFlagChk(pG, STA_THERMO_GRAPH)) {
++        return 0;
++    }
++    cPlayer* two[2] = {pPL, pPL2};
++    for (int i = 0; i < 2; i++) {
++        if (two[i]->stat.check(cPlayer::F_SCOPE) || two[i]->stat.check(cPlayer::F_BINOCULAR) || two[i]->stat.check(cPlayer::F_THERMO) ||
++            two[i]->stat.check(cPlayer::F_OBJPUSH)) {
++            return 0;
++        }
++    }
++    return 1;
 +}
 +
 +// after CameraMove() in the main loop

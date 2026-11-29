@@ -20242,3 +20242,10 @@ each device, so the two games were already out of step there: one phone stayed o
 it; `re4_net_engage` (first call of `re4_pl2_move`, i.e. the first frame of play) starts it on both devices at the same game
 frame and seeds the generator alike. The second player appears only then. Both players start a NEW game; the first phone waits
 (up to 90 s, toast "Esperando al otro jugador") until the other one is in the game too.
+
+### Damage to the second player, camera safety, faster start (29.11.2026)
+Patch 0261: while an enemy moves against the second Leon, `pG->pl_life/pl_life_max` are his (`re4_life_in/out`), so enemy hits
+(LifeDownSet2, PlSetDamage) cost him life, not player 1. Patch 0265: the second camera is not used while a scope, binoculars,
+the infrared scope, an object push, a sub screen or an event runs (the one camera of the game then belongs to one player; the
+global flags would not match the copied state): suspected cause of the crash when aiming with other weapons online (not
+confirmed without a crash report). The parallel mode starts the core with RE4_SKIP_INTRO=1 (no logos).

@@ -419,8 +419,9 @@ public final class CoreActivity extends Activity implements InputManager.InputDe
     }
     // "Skip intro" (1.1.0): the core goes from the memory card check straight to the title menu (runtime/title_skip,
     // patch 0242); a test script's setting wins
+    // the online parallel mode always skips the logos: both players have to be in the game before anything starts
     if (!settings.contains("RE4_SKIP_INTRO=")
-        && getSharedPreferences(GRAPHICS_PREFS, MODE_PRIVATE).getBoolean(SKIP_INTRO, false)) {
+        && (OnlineMenu.lockRole >= 0 || getSharedPreferences(GRAPHICS_PREFS, MODE_PRIVATE).getBoolean(SKIP_INTRO, false))) {
       coreSettings += ";RE4_SKIP_INTRO=1";
       Log.i(TAG, "skip intro: on (the game's logos before the title menu are left out)");
     }

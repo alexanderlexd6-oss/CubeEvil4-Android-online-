@@ -2,7 +2,8 @@
 # más cercano" while a second Leon exists, patch 0260). The enemy code reads the global pPL as "the player" everywhere (~3600
 # places), so for the length of one enemy's move (ids 0x10..0x3F) emMove makes pPL the nearer of the two Leons and puts the
 # first one back right after (re4_pick_target, end of em.cpp). Without a second Leon nothing changes. Not done: pTarget set at
-# the enemy's init (stays the first player), life and damage are shared (pG).
+# the enemy's init (stays the first player). The damage goes to the player the enemy attacks (29.11.2026): while an enemy moves against the
+# second Leon, pG->pl_life is his life (re4_life_in/out, the life of patch 0260).
 diff --git a/src/game/em.cpp b/src/game/em.cpp
 --- a/src/game/em.cpp
 +++ b/src/game/em.cpp
@@ -10,7 +11,7 @@ diff --git a/src/game/em.cpp b/src/game/em.cpp
      if (pEm == pSUB && (SpfFlagChk(pG, SPF_SUBCHAR))) {
          return;
      }
-+    extern cPlayer* re4_pick_target(cEm*); cPlayer* re4_keep = pPL; pPL = re4_pick_target(pEm); /* PORT (patch 0261) */
++    extern cPlayer* re4_pick_target(cEm*); cPlayer* re4_keep = pPL; pPL = re4_pick_target(pEm); { extern void re4_life_in(cPlayer*); re4_life_in(re4_keep); } /* PORT (patch 0261) */
      dz = pPL->pos.z - pEm->pos.z;
      dx = pPL->pos.x - pEm->pos.x;
      pEm->l_pl = dx * dx + dz * dz;
@@ -18,11 +19,11 @@ diff --git a/src/game/em.cpp b/src/game/em.cpp
          pEm->dmg.move();
          pEm->move();
      }
-+    pPL = re4_keep; /* PORT (patch 0261) */
++    pPL = re4_keep; { extern void re4_life_out(); re4_life_out(); } /* PORT (patch 0261) */
      if (!pEm->isAlive()) {
          return;
      }
-@@ -539,3 +541,16 @@
+@@ -539,3 +541,42 @@
          pPL = first;
      }
  }
@@ -38,4 +39,30 @@ diff --git a/src/game/em.cpp b/src/game/em.cpp
 +    f32 d1 = (pPL->pos.x - e->pos.x) * (pPL->pos.x - e->pos.x) + (pPL->pos.z - e->pos.z) * (pPL->pos.z - e->pos.z);
 +    f32 d2 = (pPL2->pos.x - e->pos.x) * (pPL2->pos.x - e->pos.x) + (pPL2->pos.z - e->pos.z) * (pPL2->pos.z - e->pos.z);
 +    return d2 < d1 ? pPL2 : pPL;
++}
++
++/* PORT (patch 0261): the enemy attacks the second Leon: for the length of its move pG->pl_life is his life, so the damage
++   (LifeDownSet2, PlSetDamage, the life tests) is his, not the first player's. */
++static u16 re4_lifeKeep, re4_lifeKeepMax;
++static int re4_lifeSwapped;
++void re4_life_in(cPlayer* first)
++{
++    if (pPL != first && pPL == pPL2 && re4_life2 >= 0) {
++        re4_lifeKeep = pG->pl_life;
++        re4_lifeKeepMax = pG->pl_life_max;
++        pG->pl_life = (u16) re4_life2;
++        pG->pl_life_max = (u16) re4_life2max;
++        re4_lifeSwapped = 1;
++    }
++}
++
++void re4_life_out()
++{
++    if (re4_lifeSwapped) {
++        re4_life2 = (s16) pG->pl_life;
++        re4_life2max = (s16) pG->pl_life_max;
++        pG->pl_life = re4_lifeKeep;
++        pG->pl_life_max = re4_lifeKeepMax;
++        re4_lifeSwapped = 0;
++    }
 +}
