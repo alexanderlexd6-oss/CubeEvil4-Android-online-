@@ -27,7 +27,7 @@ diff --git a/src/game/act_btn.cpp b/src/game/act_btn.cpp
      ACT_WORK* w = pullWork();
  
      if (w == 0) {
-@@ -375,3 +377,55 @@
+@@ -375,3 +377,62 @@
          break;
      }
  }
@@ -41,6 +41,9 @@ diff --git a/src/game/act_btn.cpp b/src/game/act_btn.cpp
 +extern cPlayer* pPL2;
 +extern KEY Key2;
 +extern JOY Joy2;
++extern int re4_pl2_flags;
++extern int re4_getfl();
++extern void re4_setfl(int);
 +
 +int re4_pl2_is_current()
 +{
@@ -75,8 +78,12 @@ diff --git a/src/game/act_btn.cpp b/src/game/act_btn.cpp
 +    pPL = pPL2;
 +    Key = Key2;
 +    Joy[0] = Joy2;
++    int firstFlags = re4_getfl();
++    re4_setfl(re4_pl2_flags);
++    re4_pl2_flags = 0;
 +    SceAtCheck();
 +    ActBtn2.move();
++    re4_setfl(firstFlags);
 +    Joy2 = Joy[0];
 +    Joy[0] = firstJoy;
 +    Key2 = Key;

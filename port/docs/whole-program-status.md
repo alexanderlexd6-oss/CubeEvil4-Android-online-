@@ -20208,3 +20208,13 @@ Geprüft: `whole_prepare.py` läuft durch, clang-Syntaxprüfung von em/pad/game 
   Szenario-Ereignisse ihm geschehen. Offen: Aktionen als Szenario-Aufgabe (ACT_FUNC_SCE) laufen später im Kontext des
   ersten Spielers; der Aufforderungstext beider Spieler teilt einen Platz. Nicht auf dem Gerät geprüft.
   Außerdem in 0260: `#include "joy.h"` in em.cpp (Buildfehler im CI).
+
+### Patch 0264 und Ergänzungen (29.11.2026, Fehlerbericht: A-Taste des zweiten Spielers, Absturz beim Ausrüsten der Killer7)
+
+- 0264 `pl2-weapon-objects`: `cPlayer::weaponRelease` zerstört alle Waffenobjekte (id 0xA) des Spiels, auch die des anderen
+  Leons (hängende Zeiger, Absturz beim Ausrüsten). Jetzt nimmt `re4_pl2_weapon_release` (em.cpp) den zweiten Leon vor dem
+  Freigeben weg (seine Waffenobjekte gehen mit) und baut ihn 30 Bilder später mit der neuen Waffe wieder auf; beim Bau des
+  zweiten Leons behält sein Konstruktor die zwei Waffenobjekte des ersten (`re4_keep_wep`).
+- 0260 ergänzt: die Aktionsmarken `STA_PL_ACTION/CHECK/CHECK2` sind global; `re4_pl2_move` trennt sie (`re4_pl2_flags`), und
+  `re4_actbtn2_move` (0262) setzt sie für den zweiten Spieler wieder ein. Vorher löschte `ActBtn.move` die Marke des zweiten
+  Spielers, A tat nichts. 0261: nicht nur Gegner, alle Figuren ab id 0x10 (Türen, Gegenstände, Kisten) wählen den nächsten Spieler.

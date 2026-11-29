@@ -43,7 +43,7 @@ index 60f8bae..61401ae 100644
          return;
      }
      if (pEm == pSUB && (SpfFlagChk(pG, SPF_SUBCHAR))) {
-@@ -458,3 +461,79 @@ void cDmgInfo::move()
+@@ -458,3 +461,141 @@ void cDmgInfo::move()
  }
  
  cEmMgr EmMgr;
@@ -55,7 +55,61 @@ index 60f8bae..61401ae 100644
 +   targets (pTarget = pPL), the HUD, the inventory and life (shared, pG), cutscenes. */
 +extern KEY Key2;
 +#include "joy.h"
++#include "obj.h"
++#include "pl_wep.h"
 +extern JOY Joy2;
++cPlayer* re4_pl_spawn_first = 0; /* the first Leon while the second one is being built (his constructor must not destroy its weapon) */
++int re4_pl2_wait = 0;            /* frames to wait before the second Leon is built again (after a weapon change) */
++int re4_pl2_flags = 0;           /* the second player's action flags of his last move: 1 PL_ACTION, 2 PL_CHECK, 4 PL_CHECK2 */
++
++int re4_getfl()
++{
++    return (StaFlagChk(pG, STA_PL_ACTION) ? 1 : 0) | (StaFlagChk(pG, STA_PL_CHECK) ? 2 : 0) | (StaFlagChk(pG, STA_PL_CHECK2) ? 4 : 0);
++}
++
++void re4_setfl(int f)
++{
++    StaFlagOff(pG, STA_PL_ACTION);
++    StaFlagOff(pG, STA_PL_CHECK);
++    StaFlagOff(pG, STA_PL_CHECK2);
++    if (f & 1) StaFlagOn(pG, STA_PL_ACTION);
++    if (f & 2) StaFlagOn(pG, STA_PL_CHECK);
++    if (f & 4) StaFlagOn(pG, STA_PL_CHECK2);
++}
++
++/* weaponRelease destroys every weapon object (id 0xA). While the second Leon is built, the first one's two are kept. */
++int re4_keep_wep(cPlayer* self, cObj* o)
++{
++    cPlayer* first = re4_pl_spawn_first;
++    if (!first || self == first || !first->Wep) {
++        return 0;
++    }
++    return (cObj*) first->Wep->m_pWep == o || (cObj*) first->Wep->m_pWepHand == o;
++}
++
++/* A weapon is released (equip, room change): the second Leon shares the weapon module, so he is taken away first (his
++   weapon objects go with him) and built again a moment later with the new weapon. Otherwise his pointers dangle: crash. */
++void re4_pl2_weapon_release(cPlayer* self)
++{
++    if (!pPL2 || self == pPL2 || re4_pl_spawn_first) {
++        return;
++    }
++    cPlayer* gone = pPL2;
++    pPL2 = 0;
++    if (gone->Wep) {
++        if (gone->Wep->m_pWep) {
++            ObjMgr.destroyNow((cObj*) gone->Wep->m_pWep);
++            gone->Wep->m_pWep = 0;
++        }
++        if (gone->Wep->m_pWepHand) {
++            ObjMgr.destroyNow((cObj*) gone->Wep->m_pWepHand);
++            gone->Wep->m_pWepHand = 0;
++        }
++    }
++    EmMgr.destroy(gone);
++    re4_pl2_wait = 30;
++    pLog->err(0, 0, "PL2: weapon changed, the second player is built again");
++}
 +int re4_pl2_busy = 0; /* 1 while the second player moves: it may not offer context actions (patch 0262) */
 +extern "C" int re4_pad2_connected(void);
 +
@@ -71,9 +125,13 @@ index 60f8bae..61401ae 100644
 +    }
 +    if (!pPL2) {
 +        static int tries = 0;
-+        if (pPL && pPL->isAlive() && !StaFlagChk(pG, STA_SUSPEND)) {
++        if (re4_pl2_wait > 0) {
++            re4_pl2_wait--;
++        } else if (pPL && pPL->isAlive() && !StaFlagChk(pG, STA_SUSPEND)) {
 +            cPlayer* first = pPL;
++            re4_pl_spawn_first = first;
 +            cEm* e = EmMgr.create(0);
++            re4_pl_spawn_first = 0;
 +            pPL = first;
 +            if (tries++ < 5) {
 +                pLog->err(0, 0, "PL2: spawn try %d: create(0) = %08X, pl_type %d", tries, (u32) (size_t) e, (int) pG->pl_type);
@@ -113,9 +171,13 @@ index 60f8bae..61401ae 100644
 +        pPL = pPL2;
 +        Key = Key2;
 +        Joy[0] = Joy2;
++        int firstFlags = re4_getfl();
++        re4_setfl(0);
 +        re4_pl2_busy = 1;
 +        pPL2->move();
 +        re4_pl2_busy = 0;
++        re4_pl2_flags = re4_getfl();
++        re4_setfl(firstFlags);
 +        Key2 = Key;
 +        Joy2 = Joy[0];
 +        Joy[0] = firstJoy;

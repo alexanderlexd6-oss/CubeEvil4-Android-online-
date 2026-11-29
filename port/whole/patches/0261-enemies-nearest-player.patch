@@ -27,12 +27,12 @@ diff --git a/src/game/em.cpp b/src/game/em.cpp
      }
  }
 +
-+/* PORT (patch 0261): the enemies (ids 0x10..0x3F) go for the nearest player. The enemy code reads the global pPL as "the
++/* PORT (patch 0261): every character from id 0x10 (enemies, doors, items, boxes) goes for the nearest player. The enemy code reads the global pPL as "the
 +   player" everywhere, so for the length of one enemy's move pPL is the nearer one of the two Leons (emMove above puts it
 +   back). Only while a second Leon lives; otherwise pPL as always. */
 +cPlayer* re4_pick_target(cEm* e)
 +{
-+    if (!pPL2 || !pPL2->isAlive() || !pPL || e->id < 0x10 || e->id >= 0x40) {
++    if (!pPL2 || !pPL2->isAlive() || !pPL || e->id < 0x10) {
 +        return pPL;
 +    }
 +    f32 d1 = (pPL->pos.x - e->pos.x) * (pPL->pos.x - e->pos.x) + (pPL->pos.z - e->pos.z) * (pPL->pos.z - e->pos.z);

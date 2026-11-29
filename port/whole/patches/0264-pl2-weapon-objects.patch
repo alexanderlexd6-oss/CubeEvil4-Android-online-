@@ -1,0 +1,25 @@
+# Port patch, the second Leon and the weapon objects (29.11.2026, test report of the project owner: the game crashes when
+# the Killer7 is equipped with a second player present). cPlayer::weaponRelease destroys every weapon object (id 0xA) of
+# the game, so it also destroyed the other Leon's, whose weapon pointers then dangled. Now (1) a release by one Leon first
+# takes the second Leon away (re4_pl2_weapon_release, em.cpp: his weapon objects are destroyed with him, he is built again
+# 30 frames later with the new weapon) and (2) while the second Leon is built, his constructor keeps the first Leon's two
+# weapon objects (re4_keep_wep). Without a second Leon nothing changes.
+diff --git a/src/game/pl_wep.cpp b/src/game/pl_wep.cpp
+--- a/src/game/pl_wep.cpp
++++ b/src/game/pl_wep.cpp
+@@ -55,13 +55,14 @@
+ 
+     // Guarded do-while testing `next` (a different pseudo than `obj`) at the bottom: jump2 cannot
+     // merge the two tests, so the loop keeps the rotated shape with the entry test.
++    extern void re4_pl2_weapon_release(cPlayer*); extern int re4_keep_wep(cPlayer*, cObj*); re4_pl2_weapon_release(this); /* PORT (patch 0264) */
+     obj = ObjMgr.getActiveWork();
+     if (obj) {
+         do {
+             objCur = obj;
+             next = ObjMgr.getNext(objCur);
+             obj = next;
+-            if (objCur->id == 0xA) {
++            if (objCur->id == 0xA && !re4_keep_wep(this, objCur)) {
+                 ObjMgr.destroy(objCur);
+             }
+         } while (next);
