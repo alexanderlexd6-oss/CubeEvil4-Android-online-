@@ -212,6 +212,7 @@ void re4_core_net_enable(int role, int delay);
 void re4_core_net_push(int type, uint32_t frame, const Re4CorePad* pad, uint32_t hash);
 int re4_core_net_poll(int* type, uint32_t* frame, Re4CorePad* pad, uint32_t* hash, int waitMs);
 int re4_core_net_state(void);
+void re4_core_hud(int* out4); /* life, max of player 1; life, max of player 2 */
 void re4_core_set_pl2_char(int pl_type); /* the second player's character (0 Leon, 1 Ashley, 2 Ada, 3, 4 Krauser, 5), -1 as player 1 */
 /* The rumble motor of channel 0 as the game drives it: bits 0-3 = motor on in
  * the last four frames (bit 0 the newest), bits 8-31 = frames so far (the app

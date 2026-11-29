@@ -36,3 +36,10 @@ and `NET\t<10 numbers>` in `OnlineNet`, `OnlineMenu.lockRole/startNetPump/netWat
 (pl_type 0 Leon, 1 Ashley, 2 Ada, 4 Krauser, 5 HUNK; swapped around create and move of player 2).
 Limits: both must start a NEW game from the boot (card/saves must match), device-specific mods (cheats, aim assist,
 random enemies) must be off, the camera and HUD are the first player's, character art in the picker is text only.
+
+### Per-player life and name panel (29.11.2026)
+Patch 0260 keeps a life of its own for the second player (swapped into `pG->pl_life/pl_life_max` around `pPL2->move()`,
+so damage to the second Leon counts for him). `re4_hud_set/get` -> `re4_core_hud` -> `CoreBridge.hud()`; `HudPanel` draws name
+(from the room list) and a heartbeat line by state (FINE/CAUTION/DANGER/DEAD) in the parallel mode. Not done yet: a
+camera of its own for each player (the camera is one global module; needs two camera states swapped around the
+second player's move and the render), inventory per player, name above the head (needs the world-to-screen projection).

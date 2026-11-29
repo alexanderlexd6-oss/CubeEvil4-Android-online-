@@ -441,6 +441,9 @@ extern "C" void re4_net_enable(int role, int delay)
     re4_log("net: lockstep on, %s, input delay %u frames", net::role ? "guest" : "host", net::delay);
 }
 
+static int g_hud[4];
+extern "C" void re4_hud_set(int a, int b, int c, int d) { g_hud[0] = a; g_hud[1] = b; g_hud[2] = c; g_hud[3] = d; }
+extern "C" void re4_hud_get(int* o) { for (int i = 0; i < 4; i++) o[i] = g_hud[i]; }
 static int g_pl2Char = -1;
 extern "C" void re4_pl2_set_char(int t) { g_pl2Char = t; }
 extern "C" int re4_pl2_char(void) { return g_pl2Char; }

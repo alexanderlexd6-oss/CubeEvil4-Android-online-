@@ -670,6 +670,12 @@ public final class CoreActivity extends Activity implements InputManager.InputDe
     streamThread.start();
     streamHandler = new Handler(streamThread.getLooper());
     main.postDelayed(streamTick, 500);
+    if (OnlineMenu.lockRole >= 0) {  // parallel mode: the name and life of both players
+      FrameLayout.LayoutParams hudLp = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT,
+          FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.RIGHT);
+      hudLp.setMargins(0, 8, 8, 0);
+      root.addView(new HudPanel(this), hudLp);
+    }
     OnlineMenu.attach(this);
     setContentView(root);
     // Android Automotive: the bars the car keeps stay off the picture (CarDisplay; nothing elsewhere)

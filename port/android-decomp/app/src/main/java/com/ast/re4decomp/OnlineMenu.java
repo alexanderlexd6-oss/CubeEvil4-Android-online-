@@ -262,6 +262,7 @@ final class OnlineMenu {
         StringBuilder sb = new StringBuilder();
         for (String n : names) sb.append("\u2022 ").append(n).append('\n');
         final String text = sb.toString().trim();
+        roomNames = new java.util.ArrayList<>(names);
         UI.post(() -> {
           r.players = text;
           if (r.playersView != null) r.playersView.setText(text);
@@ -708,6 +709,11 @@ final class OnlineMenu {
   static volatile boolean localPlayer2;
 
   static void setFrameSink(FrameSink f) { frameSink = f; }
+
+  private static volatile java.util.List<String> roomNames = new java.util.ArrayList<>();
+
+  /** The players of the room, the host first (player 1), then the guest (player 2). */
+  static java.util.List<String> roomNames() { return roomNames; }
 
   // ----------------------------------------------------------------------- parallel mode (each device runs the game)
 

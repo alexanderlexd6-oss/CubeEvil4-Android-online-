@@ -610,6 +610,12 @@ int re4_core_net_poll(int* type, uint32_t* frame, Re4CorePad* pad, uint32_t* has
 }
 
 extern "C" void re4_pl2_set_char(int);
+extern "C" void re4_hud_get(int*);
+void re4_core_hud(int* o)
+{
+    re4_hud_get(o);
+}
+
 void re4_core_set_pl2_char(int t)
 {
     re4_pl2_set_char(t);

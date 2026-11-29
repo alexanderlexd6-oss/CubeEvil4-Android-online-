@@ -88,6 +88,7 @@ struct CoreApi {
   int (*netPoll)(int *, uint32_t *, Re4CorePad *, uint32_t *, int){};
   int (*netState)(void){};
   void (*pl2Char)(int){};
+  void (*hud)(int *){};
   void (*pad2)(const Re4CorePad *){};  // optional (cores since 26.11.2026): player 2's controller on channel 1, null: none
   unsigned (*rumble)(void){};
   int (*audio)(int16_t *, int){};
@@ -475,6 +476,7 @@ void loadCore(JNIEnv *env) {
   api.netPoll = reinterpret_cast<int (*)(int *, uint32_t *, Re4CorePad *, uint32_t *, int)>(dlsym(api.main, "re4_core_net_poll"));
   api.netState = reinterpret_cast<int (*)(void)>(dlsym(api.main, "re4_core_net_state"));
   if (api.netEnable && netPendingRole >= 0) api.netEnable(netPendingRole, netPendingDelay);  // before the game thread runs
+  api.hud = reinterpret_cast<void (*)(int *)>(dlsym(api.main, "re4_core_hud"));
   api.pl2Char = reinterpret_cast<void (*)(int)>(dlsym(api.main, "re4_core_set_pl2_char"));
   if (api.pl2Char) api.pl2Char(netPendingChar);
   api.gyro = reinterpret_cast<void (*)(float, float)>(dlsym(api.main, "re4_core_gyro"));
@@ -4626,4 +4628,14 @@ extern "C" JNIEXPORT jint JNICALL Java_com_ast_re4decomp_CoreBridge_netState(JNI
 extern "C" JNIEXPORT void JNICALL Java_com_ast_re4decomp_CoreBridge_setPlayer2Character(JNIEnv *, jclass, jint type) {
   netPendingChar = type;
   if (api.pl2Char) api.pl2Char(type);
+}
+
+// {life, max} of player 1 and of player 2 for the name/life panel (null without the core)
+extern "C" JNIEXPORT jintArray JNICALL Java_com_ast_re4decomp_CoreBridge_hud(JNIEnv *env, jclass) {
+  if (!api.hud) return nullptr;
+  int v[4] = {0, 0, 0, 0};
+  api.hud(v);
+  jintArray a = env->NewIntArray(4);
+  env->SetIntArrayRegion(a, 0, 4, reinterpret_cast<jint *>(v));
+  return a;
 }

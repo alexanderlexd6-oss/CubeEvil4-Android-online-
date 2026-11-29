@@ -42,6 +42,8 @@ public final class CoreBridge {
   public static native int[] netPoll(int waitMs);
   /** The second player's character: pl_type 0 Leon, 1 Ashley, 2 Ada, 3, 4 Krauser, 5; -1 like player 1. */
   public static native void setPlayer2Character(int type);
+  /** {life1, max1, life2, max2} for the name/life panel; null without the core. */
+  public static native int[] hud();
   /** 0 off, 1 running, 2 peer too late, 3 desync. */
   public static native int netState();
   /**
