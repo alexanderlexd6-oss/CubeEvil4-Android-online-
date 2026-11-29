@@ -750,6 +750,7 @@ final class OnlineMenu {
     if (st != lastNetState) {
       final int was = lastNetState;
       lastNetState = st;
+      if (st == 4) Toast.makeText(a, "Esperando al otro jugador\u2026 (los dos tienen que empezar PARTIDA NUEVA)", Toast.LENGTH_LONG).show();
       if (st == 2) Toast.makeText(a, "El otro jugador tarda demasiado: la partida en paralelo se par\u00f3", Toast.LENGTH_LONG).show();
       if (st == 1 && was == 3) Toast.makeText(a, "Partida resincronizada", Toast.LENGTH_SHORT).show();
       if (st == 3) Toast.makeText(a, "Las dos partidas ya no coinciden (desincronizaci\u00f3n)", Toast.LENGTH_LONG).show();

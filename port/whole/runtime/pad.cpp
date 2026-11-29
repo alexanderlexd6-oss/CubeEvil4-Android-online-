@@ -414,6 +414,7 @@ std::mutex lock;
 std::condition_variable cvIn, cvOut;
 std::deque<Item> out;
 bool on;
+bool engaged;   // the exchange starts at the first frame of play (re4_net_engage), not at the boot
 int role;       // 0 host, 1 guest
 u32 delay = 3;
 u32 frame;      // PADRead calls since the exchange began
@@ -432,6 +433,7 @@ extern "C" void re4_net_enable(int role, int delay)
 {
     std::lock_guard<std::mutex> l(net::lock);
     net::on = true;
+    net::engaged = false;
     net::role = role ? 1 : 0;
     net::delay = delay < 1 ? 1 : (delay > 8 ? 8 : (u32) delay);
     net::frame = 0;
@@ -451,6 +453,27 @@ extern "C" void re4_hud_get(int* o) { for (int i = 0; i < 4; i++) o[i] = g_hud[i
 static int g_pl2Char = -1;
 extern "C" void re4_pl2_set_char(int t) { g_pl2Char = t; }
 extern "C" int re4_pl2_char(void) { return g_pl2Char; }
+
+// From the game, at the first frame of play (patch 0260): both devices start the exchange at the same game frame, so
+// the boot, the title and the card checks (which take a different time on each device) do not count.
+extern "C" int re4_net_engage(void)
+{
+    std::lock_guard<std::mutex> l(net::lock);
+    if (!net::on || net::engaged) {
+        return 0;
+    }
+    net::engaged = true;
+    net::frame = 0;
+    net::out.clear();
+    memset(net::own, 0, sizeof(net::own));
+    memset(net::remote, 0, sizeof(net::remote));
+    memset(net::remoteHave, 0, sizeof(net::remoteHave));
+    memset(net::hashLocalN, 0, sizeof(net::hashLocalN));
+    memset(net::stHave, 0, sizeof(net::stHave));
+    net::state = 1;
+    re4_log("net: the exchange starts with the first frame of play");
+    return 1;
+}
 
 extern "C" void re4_net_disable(void)
 {
@@ -611,6 +634,9 @@ static void padFrom(const Re4CorePad& c, PADStatus& s)
 static void netGate(PADStatus* status)
 {
     std::unique_lock<std::mutex> l(net::lock);
+    if (!net::engaged) {
+        return;
+    }
     const u32 f = net::frame++;
     const u32 D = net::delay;
     Re4CorePad now;
@@ -631,9 +657,15 @@ static void netGate(PADStatus* status)
     if (f >= D) {
         const int i = f % net::kRing;
         if (net::state != 2) {
+            if (f < 120) {
+                net::state = 4;  // waiting for the other player to come in
+            }
             const bool got = net::cvIn.wait_for(l, std::chrono::seconds(f < 120 ? 90 : 20), [&] {
                 return !net::on || (net::remoteHave[i] && net::remoteFrame[i] == f);
             });
+            if (net::state == 4) {
+                net::state = 1;
+            }
             if (!got) {
                 net::state = 2;
                 re4_log("net: the peer's input for frame %u did not come in time, the exchange stops", f);
@@ -653,7 +685,7 @@ static void netGate(PADStatus* status)
 extern "C" int re4_pad2_connected(void)
 {
     std::lock_guard<std::mutex> lock(g_live2Lock);
-    return (g_hasLive2 || net::on) ? 1 : 0;
+    return (g_hasLive2 || (net::on && net::engaged)) ? 1 : 0;
 }
 
 void re4_pad_live(const Re4CorePad* pad)

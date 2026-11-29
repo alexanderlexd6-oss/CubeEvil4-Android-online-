@@ -20236,3 +20236,9 @@ checks (about 5 s) the host sends the random generator, both lives and both play
 `re4_net_state_send/wait` in pad.cpp); the guest waits for them at the same game frame and applies them. A desync seen by
 the hash check shows a toast; when the hashes match again the state goes back to 1 ("resynchronised"). Enemies are not copied
 (only the generator and the players), untested on devices.
+
+Online lockstep start (29.11.2026): the exchange no longer starts at the boot (the boot, title and card checks take a different time on
+each device, so the two games were already out of step there: one phone stayed on a message screen). `re4_net_enable` only arms
+it; `re4_net_engage` (first call of `re4_pl2_move`, i.e. the first frame of play) starts it on both devices at the same game
+frame and seeds the generator alike. The second player appears only then. Both players start a NEW game; the first phone waits
+(up to 90 s, toast "Esperando al otro jugador") until the other one is in the game too.
