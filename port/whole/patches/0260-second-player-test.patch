@@ -43,7 +43,7 @@ index 60f8bae..61401ae 100644
          return;
      }
      if (pEm == pSUB && (SpfFlagChk(pG, SPF_SUBCHAR))) {
-@@ -458,3 +461,178 @@ void cDmgInfo::move()
+@@ -458,3 +461,182 @@ void cDmgInfo::move()
  }
  
  cEmMgr EmMgr;
@@ -113,6 +113,8 @@ index 60f8bae..61401ae 100644
 +int re4_pl2_busy = 0; /* 1 while the second player moves: it may not offer context actions (patch 0262) */
 +extern "C" int re4_pad2_connected(void);
 +extern "C" int re4_pl2_char(void);                        /* the character of the second player (pl_type), -1: the same as player 1 */
++extern void re4_cam2_enter();  /* patch 0265: the second player's own camera */
++extern void re4_cam2_leave();
 +extern "C" void re4_hud_set(int life1, int max1, int life2, int max2); /* the app's name/life panel */
 +static int re4_life2 = -1, re4_life2max = 1200;           /* the second player's own life (pG->pl_life is player 1's) */
 +extern "C" void re4_net_check(unsigned n, unsigned hash); /* online: compare the game state with the peer's every 30 frames */
@@ -206,7 +208,9 @@ index 60f8bae..61401ae 100644
 +        const u16 firstLife = pG->pl_life, firstMax = pG->pl_life_max;
 +        pG->pl_life = (u16) re4_life2;
 +        pG->pl_life_max = (u16) re4_life2max;
++        re4_cam2_enter();
 +        pPL2->move();
++        re4_cam2_leave();
 +        re4_life2 = (s16) pG->pl_life;
 +        re4_life2max = (s16) pG->pl_life_max;
 +        pG->pl_life = firstLife;

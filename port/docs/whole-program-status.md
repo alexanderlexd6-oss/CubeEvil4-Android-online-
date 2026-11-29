@@ -20218,3 +20218,13 @@ Geprüft: `whole_prepare.py` läuft durch, clang-Syntaxprüfung von em/pad/game 
 - 0260 ergänzt: die Aktionsmarken `STA_PL_ACTION/CHECK/CHECK2` sind global; `re4_pl2_move` trennt sie (`re4_pl2_flags`), und
   `re4_actbtn2_move` (0262) setzt sie für den zweiten Spieler wieder ein. Vorher löschte `ActBtn.move` die Marke des zweiten
   Spielers, A tat nichts. 0261: nicht nur Gegner, alle Figuren ab id 0x10 (Türen, Gegenstände, Kisten) wählen den nächsten Spieler.
+
+### Patch 0265: camera of its own for the second player (29.11.2026)
+The camera module (CamCtrl, CamSmth, pG->Camera, View) runs a second time per frame with pPL = the second player on a copy
+of its own state (`re4_cam2_after`, camera.cpp end; hooked after `CameraMove()`); the first player's state is restored.
+The second player's move uses his camera (`re4_cam2_enter/leave` in patch 0260), so he walks relative to it. The guest's
+device (online lockstep role 1, `re4_net_role`) draws with the second camera: `re4_cam_present` at the end of
+`gameMainLoop`, `re4_cam_unpresent` at its start. Not used without a second player, in events (STA_EVENT) or with
+SPF_CAMERA; a changed `pCamData` (another room) re-seeds the second camera. Limits: things the game culls in its move by
+the first camera's view (far from player 1) may not be drawn for player 2; the quake is not shown on the second camera.
+Untested on devices.

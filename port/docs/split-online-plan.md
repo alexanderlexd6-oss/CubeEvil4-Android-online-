@@ -43,3 +43,6 @@ so damage to the second Leon counts for him). `re4_hud_set/get` -> `re4_core_hud
 (from the room list) and a heartbeat line by state (FINE/CAUTION/DANGER/DEAD) in the parallel mode. Not done yet: a
 camera of its own for each player (the camera is one global module; needs two camera states swapped around the
 second player's move and the render), inventory per player, name above the head (needs the world-to-screen projection).
+
+### Own camera (29.11.2026)
+Patch 0265 (see whole-program-status.md). Inventory per player and the name above the head are still open.

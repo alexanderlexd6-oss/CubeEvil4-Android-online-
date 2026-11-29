@@ -1,0 +1,163 @@
+# Patch 0265: a camera of its own for the second player (online parallel mode, 29.11.2026).
+# The camera module runs a second time per frame with pPL = the second player on a copy of its own state; the first
+# player's state is restored, so the game goes on as with one camera. The second player's move uses his camera
+# (re4_cam2_enter/leave from patch 0260). The guest's device draws with the second camera (re4_cam_present at the end
+# of the frame, undone at the start of the next). Not used without a second player or in events.
+
+diff --git a/src/game/camera.cpp b/src/game/camera.cpp
+--- a/src/game/camera.cpp
++++ b/src/game/camera.cpp
+@@ -191,3 +191,123 @@
+     vec->z = -(cosf(ang) * 240.0f / sinf(ang));
+     PSMTXMultVecSR(pG->Camera.mat, vec, vec);
+ }
++
++// PORT (patch 0265): a camera of its own for the second player. The game has one camera (CamCtrl, pG->Camera, View) that
++// follows pPL. With a second player the camera module runs a second time per frame with pPL = the second player, on a
++// copy of its own state (re4_cs2); the first player's state is put back afterwards, so the game goes on exactly as
++// with one camera. Both devices of the online parallel mode simulate both cameras (the second player walks relative
++// to his camera); the guest's device only SHOWS the second one (re4_cam_present at the end of the frame, put back at
++// the start of the next). While no second player is there, or an event/cutscene camera runs, nothing changes.
++class cPlayer;
++extern cPlayer* pPL;
++extern cPlayer* pPL2;
++extern "C" int re4_pad2_connected(void);
++extern "C" int re4_net_role(void);
++static u8 re4_cs2[sizeof(CameraControl)], re4_sm2[sizeof(CameraSmooth)], re4_view2[sizeof(VIEW)];
++static u8 re4_cs1[sizeof(CameraControl)], re4_sm1[sizeof(CameraSmooth)], re4_view1[sizeof(VIEW)];
++static CAMERA re4_cam2, re4_camSave;
++static const void* re4_cs2Data;
++static int re4_cs2Valid, re4_cam2Show, re4_presented;
++static int re4_camOwn1;
++
++static int re4_cam2_active()
++{
++    return pPL2 && pPL && re4_pad2_connected() && !StaFlagChk(pG, STA_EVENT) && !SpfFlagChk(pG, SPF_CAMERA);
++}
++
++// after CameraMove() in the main loop
++void re4_cam2_after()
++{
++    re4_cam2Show = 0;
++    if (!re4_cam2_active()) {
++        re4_cs2Valid = 0;
++        return;
++    }
++    memcpy(re4_cs1, &CamCtrl, sizeof(CameraControl));
++    memcpy(re4_sm1, &CamSmth, sizeof(CameraSmooth));
++    memcpy(re4_view1, &View, sizeof(VIEW));
++    CAMERA g1 = pG->Camera;
++    if (re4_cs2Valid && re4_cs2Data != (const void*) CamCtrl.pCamData) {
++        re4_cs2Valid = 0; /* another room: the camera data it points to is gone */
++    }
++    if (re4_cs2Valid) {
++        memcpy(&CamCtrl, re4_cs2, sizeof(CameraControl));
++        memcpy(&CamSmth, re4_sm2, sizeof(CameraSmooth));
++    }
++    cPlayer* first = pPL;
++    pPL = pPL2;
++    const int quake = SpfFlagChk(pG, SPF_EARTHQUAKE);
++    if (!quake) {
++        pG->Stop_flg |= 0x80000000u >> SPF_EARTHQUAKE;
++    }
++    const Vec qo = pG->quake_ofs;
++    CameraMove();
++    pG->quake_ofs = qo;
++    if (!quake) {
++        pG->Stop_flg &= ~(0x80000000u >> SPF_EARTHQUAKE);
++    }
++    pPL = first;
++    memcpy(re4_cs2, &CamCtrl, sizeof(CameraControl));
++    memcpy(re4_sm2, &CamSmth, sizeof(CameraSmooth));
++    re4_cs2Data = (const void*) CamCtrl.pCamData;
++    re4_cs2Valid = 1;
++    re4_cam2 = pG->Camera;
++    memcpy(re4_view2, &View, sizeof(VIEW));
++    re4_cam2Show = 1;
++    memcpy(&CamCtrl, re4_cs1, sizeof(CameraControl));
++    memcpy(&CamSmth, re4_sm1, sizeof(CameraSmooth));
++    pG->Camera = g1;
++    memcpy(&View, re4_view1, sizeof(VIEW));
++}
++
++// around the second player's move: his camera is the game's camera
++void re4_cam2_enter()
++{
++    re4_camOwn1 = 0;
++    if (!re4_cs2Valid || !re4_cam2Show) {
++        return;
++    }
++    memcpy(re4_cs1, &CamCtrl, sizeof(CameraControl));
++    memcpy(re4_sm1, &CamSmth, sizeof(CameraSmooth));
++    re4_camSave = pG->Camera;
++    memcpy(&CamCtrl, re4_cs2, sizeof(CameraControl));
++    memcpy(&CamSmth, re4_sm2, sizeof(CameraSmooth));
++    pG->Camera = re4_cam2;
++    re4_camOwn1 = 1;
++}
++
++void re4_cam2_leave()
++{
++    if (!re4_camOwn1) {
++        return;
++    }
++    memcpy(re4_cs2, &CamCtrl, sizeof(CameraControl));
++    memcpy(re4_sm2, &CamSmth, sizeof(CameraSmooth));
++    re4_cam2 = pG->Camera;
++    memcpy(&CamCtrl, re4_cs1, sizeof(CameraControl));
++    memcpy(&CamSmth, re4_sm1, sizeof(CameraSmooth));
++    pG->Camera = re4_camSave;
++    re4_camOwn1 = 0;
++}
++
++// end of the frame: the guest's device draws with the second player's camera
++void re4_cam_present()
++{
++    if (re4_cam2Show && re4_cs2Valid && re4_net_role() == 1 && !re4_presented) {
++        re4_camSave = pG->Camera;
++        memcpy(re4_view1, &View, sizeof(VIEW));
++        pG->Camera = re4_cam2;
++        memcpy(&View, re4_view2, sizeof(VIEW));
++        re4_presented = 1;
++    }
++}
++
++// start of the next frame: the first player's camera again
++void re4_cam_unpresent()
++{
++    if (re4_presented) {
++        pG->Camera = re4_camSave;
++        memcpy(&View, re4_view1, sizeof(VIEW));
++        re4_presented = 0;
++    }
++}
+diff --git a/src/game/game.cpp b/src/game/game.cpp
+--- a/src/game/game.cpp
++++ b/src/game/game.cpp
+@@ -568,7 +568,7 @@
+     int slow;
+     int nObj;
+ 
+-    StaFlagOff(pG, STA_CUT_CHANGE);
++    { extern void re4_cam_unpresent(); re4_cam_unpresent(); } StaFlagOff(pG, STA_CUT_CHANGE); /* PORT (patch 0265) */
+     UpdateNearClipDist();
+     gameStopMove();
+     GameAddPoint(0);
+@@ -623,7 +623,7 @@
+             CtrlMgr.move();
+         }
+     }
+-    CameraMove();
++    CameraMove(); { extern void re4_cam2_after(); re4_cam2_after(); } /* PORT (patch 0265): the second player's camera */
+     ProcessTickGet(5, "CameraMove");
+     if (StaFlagChk(pG, STA_SLOW)) {
+         slow = (pG->Frame_cnt % other_slow) == 0;
+@@ -725,7 +725,7 @@
+     if (!SpfFlagChk(pG, SPF_BLOCK)) {
+         Block.check(0);
+     }
+-    if (SysFlagChk(pG, SYS_PUBLICITY_VER) || pG->debug_mode == 0) {
++    { extern void re4_cam_present(); re4_cam_present(); } if (SysFlagChk(pG, SYS_PUBLICITY_VER) || pG->debug_mode == 0) {
+         DbgFlagOff(pG, DBG_FOG_FAR_GREEN);
+     }
+ }
