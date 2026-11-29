@@ -43,7 +43,7 @@ index 60f8bae..61401ae 100644
          return;
      }
      if (pEm == pSUB && (SpfFlagChk(pG, SPF_SUBCHAR))) {
-@@ -458,3 +461,237 @@ void cDmgInfo::move()
+@@ -458,3 +461,239 @@ void cDmgInfo::move()
  }
  
  cEmMgr EmMgr;
@@ -119,6 +119,7 @@ index 60f8bae..61401ae 100644
 +int re4_life2 = -1, re4_life2max = 1200;           /* the second player's own life (pG->pl_life is player 1's) */
 +extern "C" int re4_net_role(void);
 +extern "C" int re4_net_engage(void);
++extern "C" void re4_hud_play(void);
 +extern "C" void re4_net_state_send(unsigned n, const unsigned* v, int count);
 +extern "C" int re4_net_state_wait(unsigned n, unsigned* v, int count, int ms);
 +extern u16 re4_rnd_get();       /* patch 0266 */
@@ -171,6 +172,7 @@ index 60f8bae..61401ae 100644
 +
 +void re4_pl2_move()
 +{
++    re4_hud_play();
 +    if (re4_net_engage()) {
 +        re4_rnd_set(0x2A57); /* online: the same generator on both devices from the first frame of play */
 +    }

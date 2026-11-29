@@ -333,6 +333,10 @@ final class OnlineMenu {
         });
       }
 
+      @Override public void hud(int[] v) {
+        guestHud = v;
+      }
+
       @Override public void netItem(int[] it) {
         if (it != null && it.length >= 10) {
           CoreBridge.netPush(it[0], it[1], it[2], it[3], it[4], it[5], it[6], it[7], it[8], it[9]);
@@ -648,17 +652,6 @@ final class OnlineMenu {
         Toast.makeText(a, "No hay selector de archivos", Toast.LENGTH_LONG).show();
       }
     });
-    if (r.session instanceof OnlineNet.Server) {
-      Button let = new Button(a);
-      let.setText("Dejar entrar a los jugadores");
-      let.setOnClickListener(v -> {
-        OnlineNet.Session ss = r.session;
-        guestInput = true;
-        if (ss != null) ss.release();
-        Toast.makeText(a, "Jugadores invitados a entrar", Toast.LENGTH_SHORT).show();
-      });
-      box.addView(let);
-    }
     Button go = new Button(a);
     go.setText("Enviar");
     go.setOnClickListener(v -> send.run());
@@ -673,6 +666,17 @@ final class OnlineMenu {
     r.gameChatScroll = scroll;
     r.gameChatDialog = d;
     Immersive.show(d);
+    // the keyboard (immersive dialogs do not bring it up by themselves)
+    if (d.getWindow() != null) {
+      d.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE
+          | android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+    }
+    input.requestFocus();
+    input.postDelayed(() -> {
+      android.view.inputmethod.InputMethodManager im =
+          (android.view.inputmethod.InputMethodManager) a.getSystemService(android.content.Context.INPUT_METHOD_SERVICE);
+      if (im != null) im.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+    }, 250);
   }
 
   /** The picture the player chose (REQUEST_IMAGE): read off the main thread, checked for size, sent to the room. */
@@ -810,6 +814,24 @@ final class OnlineMenu {
     CoreBridge.pad2(true, p[0], p[1], p[2], p[3], p[4], p[5], p[6]);
   }
 
+  /** The life values {life1, max1, life2, max2} for the panel at the top: the host's own game, or what the host sent. */
+  static volatile int[] guestHud = {1200, 1200, 1200, 1200};
+
+  static int[] hudValues() {
+    Room r = room;
+    if (r != null && r.session instanceof OnlineNet.Client) return guestHud;
+    int[] h = CoreBridge.hud();
+    return h != null ? h : guestHud;
+  }
+
+  /** Host, a few times a second: the life values go to the guests (their screen only has the picture). */
+  static void hudSend() {
+    Room r = room;
+    if (r == null || r.ended || !(r.session instanceof OnlineNet.Server)) return;
+    int[] h = CoreBridge.hud();
+    if (h != null) r.session.sendHud(h);
+  }
+
   /** Host, about once a second: a guest who stopped sending (left, lost the connection) lets the second Leon go. */
   static void hostTick() {
     if (guestPadOn && android.os.SystemClock.uptimeMillis() - lastGuestPadMs > 2500) {
@@ -818,5 +840,13 @@ final class OnlineMenu {
     }
     Room r = room;
     if ((r == null || r.ended) && guestInput) guestInput = false;
+    // the host controls Leon (a second of play): the guests come in by themselves, no button (wish of the project owner, 29.11.2026)
+    if (r != null && !r.ended && !guestInput && lockRole < 0 && r.session instanceof OnlineNet.Server && r.session.hasGuests()) {
+      int[] h = CoreBridge.hud();
+      if (h != null && h.length >= 5 && h[4] > 30) {
+        guestInput = true;
+        r.session.release();
+      }
+    }
   }
 }

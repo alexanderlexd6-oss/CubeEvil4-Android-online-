@@ -119,9 +119,44 @@ public final class MainActivity extends Activity implements ImportManager.Listen
     mode.setOnItemSelectedListener(selected(this::updateOpenState)); fillRooms();
     ScrollView scroll = new ScrollView(this); scroll.addView(body); setContentView(scroll);
     if (core) { scroll.setBackgroundColor(0xFF14090A); restyle(body); }
+    if (core && !introShown && state == null) { introShown = true; playIntro(); }
     findViewById(android.R.id.content).setOnApplyWindowInsetsListener((v, insets) -> {
       v.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(), insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom()); return insets;
     });
+  }
+  private static boolean introShown;
+
+  /** The entrance (29.11.2026): the logo lights up on black, comes closer until it fills the screen, and the launcher appears. */
+  private void playIntro() {
+    final FrameLayout over = new FrameLayout(this);
+    over.setBackgroundColor(0xFF000000);
+    over.setClickable(true);
+    final View glow = new View(this);
+    android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+    g.setGradientType(android.graphics.drawable.GradientDrawable.RADIAL_GRADIENT);
+    g.setGradientRadius(dp(170));
+    g.setColors(new int[] {0xCCE8433F, 0x00E8433F});
+    glow.setBackground(g);
+    glow.setAlpha(0f);
+    over.addView(glow, new FrameLayout.LayoutParams(dp(340), dp(340), Gravity.CENTER));
+    final ImageView logo = new ImageView(this);
+    logo.setImageResource(R.drawable.logo_cubeevil);
+    logo.setAlpha(0f);
+    logo.setScaleX(0.7f);
+    logo.setScaleY(0.7f);
+    over.addView(logo, new FrameLayout.LayoutParams(dp(140), dp(140), Gravity.CENTER));
+    addContentView(over, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    logo.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(600).start();
+    glow.animate().alpha(1f).setDuration(900).withEndAction(() -> {
+      // it lights up, then it comes closer
+      glow.animate().alpha(0.2f).scaleX(5f).scaleY(5f).setDuration(600).start();
+      logo.animate().scaleX(9f).scaleY(9f).alpha(0f).setDuration(600)
+          .setInterpolator(new android.view.animation.AccelerateInterpolator()).start();
+      over.animate().alpha(0f).setStartDelay(250).setDuration(450).withEndAction(() -> {
+        ViewGroup parent = (ViewGroup) over.getParent();
+        if (parent != null) parent.removeView(over);
+      }).start();
+    }).start();
   }
   private void startOriginalTitle(){if(warnFirst())return;if(!loading&&!imports.busy&&gameReady()){startupShown=true;Intent start=new Intent(this,core?CoreActivity.class:StartupActivity.class);if(core)start.putExtra("coreSettings",getIntent().getStringExtra("coreSettings"));startActivity(start);}else importPanel.setVisibility(View.VISIBLE);}
   @Override protected void onSaveInstanceState(Bundle state){state.putBoolean("startupShown",startupShown);super.onSaveInstanceState(state);}

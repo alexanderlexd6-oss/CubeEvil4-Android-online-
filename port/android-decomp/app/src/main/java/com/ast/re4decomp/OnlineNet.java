@@ -117,6 +117,8 @@ final class OnlineNet {
     default void guestPad(String from, int[] pad) {}
     /** Parallel mode: the host started both games; this is the character of player 2 (pl_type, -1: like player 1). */
     default void play(int character) {}
+    /** Guest: the host's life values {life1, max1, life2, max2} for the panel at the top. */
+    default void hud(int[] v) {}
     /** Parallel mode: an item of the peer's game (CoreBridge.netPush: type, frame, 6 pad numbers, hash). */
     default void netItem(int[] item) {}
   }
@@ -140,6 +142,8 @@ final class OnlineNet {
     default void play(int character) {}
     /** Parallel mode: an item of this device's game for the peer (CoreBridge.netPoll). */
     default void sendNet(int[] item) {}
+    /** Host: the life values for the guests' panel. */
+    default void sendHud(int[] v) {}
     void close();
   }
 
@@ -432,6 +436,12 @@ final class OnlineNet {
       for (Peer p : peers) if (p.name != null) p.send(line);
     }
 
+    @Override public void sendHud(int[] v) {
+      if (!open || v == null || v.length < 4) return;
+      final String line = "HUD\t" + v[0] + " " + v[1] + " " + v[2] + " " + v[3];
+      for (Peer p : peers) if (p.name != null) p.send(line);
+    }
+
     /** The host controls Leon now: START to every guest, they open the game. */
     @Override public void release() {
       if (!open) return;
@@ -512,6 +522,13 @@ final class OnlineNet {
           } else if (line.startsWith("FRM\t")) {
             byte[] jpg = fromHex(line.substring(4));
             if (jpg != null) listener.frame(jpg);
+          } else if (line.startsWith("HUD\t")) {
+            String[] f = line.substring(4).trim().split(" ");
+            if (f.length >= 4) {
+              try {
+                listener.hud(new int[] {Integer.parseInt(f[0]), Integer.parseInt(f[1]), Integer.parseInt(f[2]), Integer.parseInt(f[3])});
+              } catch (NumberFormatException ignored) { }
+            }
           } else if (line.startsWith("NET\t")) {
             int[] it = parseNet(line);
             if (it != null) listener.netItem(it);

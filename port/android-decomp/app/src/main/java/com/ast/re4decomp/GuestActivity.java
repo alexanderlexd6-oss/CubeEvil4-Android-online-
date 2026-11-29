@@ -78,6 +78,20 @@ public final class GuestActivity extends Activity implements OnlineMenu.FrameSin
     names.setPadding(dp(12), dp(8), dp(12), 0);
     root.addView(names, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
         Gravity.TOP | Gravity.CENTER_HORIZONTAL));
+    HudPanel hudPanel = new HudPanel(this);
+    FrameLayout.LayoutParams hudLp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+        ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.RIGHT);
+    hudLp.setMargins(0, dp(4), dp(4), 0);
+    root.addView(hudPanel, hudLp);
+    android.widget.Button chatButton = new android.widget.Button(this);
+    chatButton.setText("Chat");
+    chatButton.setAllCaps(false);
+    chatButton.setAlpha(0.8f);
+    chatButton.setOnClickListener(v -> OnlineMenu.showChat(this));
+    FrameLayout.LayoutParams chatLp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+        ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.LEFT);
+    chatLp.setMargins(dp(4), dp(4), 0, 0);
+    root.addView(chatButton, chatLp);
     status = new TextView(this);
     status.setTextColor(0xFFFFFFFF);
     status.setShadowLayer(6, 0, 0, 0xFF000000);

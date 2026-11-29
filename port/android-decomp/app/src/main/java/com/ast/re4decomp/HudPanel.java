@@ -19,7 +19,7 @@ final class HudPanel extends View {
   private long t0 = System.currentTimeMillis();
   private final Runnable tick = new Runnable() {
     @Override public void run() {
-      int[] h = CoreBridge.hud();
+      int[] h = OnlineMenu.hudValues();
       if (h != null && h.length >= 4) hud = h;
       invalidate();
       postDelayed(this, 120);

@@ -658,6 +658,7 @@ public final class CoreActivity extends Activity implements InputManager.InputDe
       @Override public void run() {
         if (isDestroyed()) return;
         chatButton.setVisibility(OnlineMenu.inRoom() ? View.VISIBLE : View.GONE);
+        if (hudPanelRef != null) hudPanelRef.setVisibility(OnlineMenu.inRoom() ? View.VISIBLE : View.GONE);
         OnlineMenu.localPlayer2 = input != null && input.player2() != PlayerSlots.NONE;
         OnlineMenu.hostTick();
         OnlineMenu.netWatch(CoreActivity.this);
@@ -671,12 +672,14 @@ public final class CoreActivity extends Activity implements InputManager.InputDe
     streamThread.start();
     streamHandler = new Handler(streamThread.getLooper());
     main.postDelayed(streamTick, 500);
-    if (OnlineMenu.lockRole >= 0) {  // parallel mode: the name and life of both players
-      FrameLayout.LayoutParams hudLp = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT,
-          FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.RIGHT);
-      hudLp.setMargins(0, 8, 8, 0);
-      root.addView(new HudPanel(this), hudLp);
-    }
+    // the name and life of both players at the top, while the device is in an online room
+    final HudPanel hudPanel = new HudPanel(this);
+    hudPanel.setVisibility(View.GONE);
+    FrameLayout.LayoutParams hudLp = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT,
+        FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.RIGHT);
+    hudLp.setMargins(0, 8, 8, 0);
+    root.addView(hudPanel, hudLp);
+    hudPanelRef = hudPanel;
     OnlineMenu.attach(this);
     setContentView(root);
     // Android Automotive: the bars the car keeps stay off the picture (CarDisplay; nothing elsewhere)
@@ -2467,6 +2470,8 @@ public final class CoreActivity extends Activity implements InputManager.InputDe
   // ------------------------------------------------------------------------------- online host: pictures for the guests
   private android.os.HandlerThread streamThread;
   private Handler streamHandler;
+  private HudPanel hudPanelRef;
+  private int hudCount;
   private Bitmap streamBmp;
   private volatile boolean streamBusy;
   private int streamErrors;
@@ -2474,6 +2479,7 @@ public final class CoreActivity extends Activity implements InputManager.InputDe
     @Override public void run() {
       if (destroyed) return;
       main.postDelayed(this, 80);
+      if ((hudCount++ % 5) == 0) OnlineMenu.hudSend();
       if (streamBusy || !OnlineMenu.wantsFrames() || Build.VERSION.SDK_INT < 24) return;
       final SurfaceView sv = surface;
       if (sv == null || !sv.getHolder().getSurface().isValid()) return;

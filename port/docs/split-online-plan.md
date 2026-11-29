@@ -46,3 +46,10 @@ second player's move and the render), inventory per player, name above the head 
 
 ### Own camera (29.11.2026)
 Patch 0265 (see whole-program-status.md). Inventory per player and the name above the head are still open.
+
+### Streamed mode polish (29.11.2026)
+The host lets the guests in by itself after 30 frames of play (`CoreBridge.hud()[4]`, `OnlineMenu.hostTick`); the "Dejar entrar" button
+is gone. Name/life panel (`HudPanel`) at the top of the host's game and of the guest's screen (`HUD` lines host -> guest, 5 per second).
+Chat button on the guest's screen; the chat dialog asks for the keyboard. Launcher entrance animation (`MainActivity.playIntro`).
+Open (needs the role-swap design, untested ideas): picking up items with player 2 (the scenario task runs in player 1's context),
+the item window covering everybody's picture, the action button showing for everybody.

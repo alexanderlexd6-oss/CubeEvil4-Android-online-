@@ -4633,9 +4633,9 @@ extern "C" JNIEXPORT void JNICALL Java_com_ast_re4decomp_CoreBridge_setPlayer2Ch
 // {life, max} of player 1 and of player 2 for the name/life panel (null without the core)
 extern "C" JNIEXPORT jintArray JNICALL Java_com_ast_re4decomp_CoreBridge_hud(JNIEnv *env, jclass) {
   if (!api.hud) return nullptr;
-  int v[4] = {0, 0, 0, 0};
+  int v[5] = {0, 0, 0, 0, 0};
   api.hud(v);
-  jintArray a = env->NewIntArray(4);
-  env->SetIntArrayRegion(a, 0, 4, reinterpret_cast<jint *>(v));
+  jintArray a = env->NewIntArray(5);
+  env->SetIntArrayRegion(a, 0, 5, reinterpret_cast<jint *>(v));
   return a;
 }

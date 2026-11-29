@@ -447,9 +447,10 @@ extern "C" void re4_net_enable(int role, int delay)
 }
 
 extern "C" int re4_net_role(void) { return net::on ? net::role : -1; }
-static int g_hud[4];
+static int g_hud[5];
 extern "C" void re4_hud_set(int a, int b, int c, int d) { g_hud[0] = a; g_hud[1] = b; g_hud[2] = c; g_hud[3] = d; }
-extern "C" void re4_hud_get(int* o) { for (int i = 0; i < 4; i++) o[i] = g_hud[i]; }
+extern "C" void re4_hud_play(void) { g_hud[4]++; }  // frames of play so far (the host lets the guests in by itself)
+extern "C" void re4_hud_get(int* o) { for (int i = 0; i < 5; i++) o[i] = g_hud[i]; }
 static int g_pl2Char = -1;
 extern "C" void re4_pl2_set_char(int t) { g_pl2Char = t; }
 extern "C" int re4_pl2_char(void) { return g_pl2Char; }
